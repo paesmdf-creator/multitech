@@ -582,7 +582,7 @@ async function carregarClientesAdmGeral() {
 function atualizarKpisAdmGeral() {
   const total = cacheEmpresasAdm.length;
   const suspensos = cacheEmpresasAdm.filter(
-    (c) => c.ativo === false || c.status === "suspenso"
+    (c) => c.ativo === false || c.status === "suspenso" || c.contratoAtivo === false
   ).length;
   const ativos = total - suspensos;
 
@@ -627,7 +627,10 @@ function renderTabelaAdmGeral() {
       <tbody>
         ${lista
           .map((cli) => {
-            const suspenso = cli.ativo === false || cli.status === "suspenso";
+            const suspenso =
+              cli.ativo === false ||
+              cli.status === "suspenso" ||
+              cli.contratoAtivo === false;
             const nomeCli = cli.nomeEmpresa || cli.nome || "Empresa sem nome";
             const planoCli = String(cli.planoId || cli.plano || "standard").toLowerCase();
 
@@ -742,7 +745,40 @@ async function atualizarAgendamento(agId, dados) {
   ).catch(() => {});
 }
 
-async function carregarDadosEmpresa(empresaId, user) {
+async function validarContratoNoFirebase(user) {
+  if (!user || ehAdmGeral(user)) {
+    return { permitido: true };
+  }
+
+  try {
+    const snap = await getDoc(doc(db, ROOT_COLLECTION, user.uid));
+    if (!snap.exists()) {
+      return {
+        permitido: false,
+        motivo: "Cadastro não encontrado ou contrato não renovado."
+      };
+    }
+
+    const dados = snap.data() || {};
+    const bloqueado =
+      dados.ativo === false ||
+      dados.status === "suspenso" ||
+      dados.contratoAtivo === false;
+
+    if (bloqueado) {
+      return {
+        permitido: false,
+        motivo: "Contrato suspenso ou não renovado. Entre em contato com o ADM Geral."
+      };
+    }
+
+    return { permitido: true, dados };
+  } catch (_) {
+    return { permitido: true };
+  }
+}
+
+async function carregarDadosEmpresa(empresaId, user, dadosExistentes = null) {
   precosPlanosCustom = carregarPrecosPlanosLocais();
 
   let dados = {
@@ -751,7 +787,9 @@ async function carregarDadosEmpresa(empresaId, user) {
     planoId: planoAtualId,
     precosPlanos: precosPlanosCustom,
     ativo: true,
-    status: "ativo"
+    contratoAtivo: true,
+    status: "ativo",
+    ...(dadosExistentes || {})
   };
 
   try {
@@ -765,6 +803,7 @@ async function carregarDadosEmpresa(empresaId, user) {
         planoId: dados.planoId,
         precosPlanos: dados.precosPlanos,
         ativo: true,
+        contratoAtivo: true,
         status: "ativo",
         criadoEm: new Date().toISOString()
       });
@@ -1431,6 +1470,7 @@ function configurarEventosPrincipais() {
         planoId: "standard",
         precosPlanos: precosPlanosCustom,
         ativo: true,
+        contratoAtivo: true,
         status: "ativo",
         criadoEm: new Date().toISOString()
       });
@@ -1470,15 +1510,21 @@ function configurarEventosPrincipais() {
     const observacoes = document.getElementById("mt-cli-obs")?.value.trim() || "";
     if (!nome) return;
 
-    await adicionarSubcolecao(activeEmpresaId, "clientes", {
+    const codigoIndicacao = gerarCodigoCliente(nome);
+    const novoId = await adicionarSubcolecao(activeEmpresaId, "clientes", {
       nome,
       telefone,
       observacoes,
-      codigoIndicacao: gerarCodigoCliente(nome),
+      codigoIndicacao,
       atendimentoConcluido: false
     });
     e.target.reset();
     await carregarTodosDados(activeEmpresaId);
+
+    const clienteCriado =
+      cacheClientes.find((c) => c.id === novoId) ||
+      { id: novoId, nome, telefone, observacoes, codigoIndicacao, atendimentoConcluido: false };
+    renderCartaoQrCliente(clienteCriado);
   });
 
   listaClientesEl?.addEventListener("click", async (e) => {
@@ -1607,6 +1653,7 @@ function configurarEventosPrincipais() {
       const ativar = btnStatus.dataset.ativar === "true";
       await updateDoc(doc(db, ROOT_COLLECTION, empId), {
         ativo: ativar,
+        contratoAtivo: ativar,
         status: ativar ? "ativo" : "suspenso",
         atualizadoPorAdmGeralEm: new Date().toISOString()
       }).catch(() => {});
@@ -1655,11 +1702,22 @@ if (urlParams.get("modo") === "agendamento") {
       return;
     }
 
+    const validacao = await validarContratoNoFirebase(user);
+    if (!validacao.permitido) {
+      await signOut(auth).catch(() => {});
+      authScreenEl?.classList.remove("hidden");
+      appShellEl?.classList.add("hidden");
+      if (authErroEl) {
+        authErroEl.textContent = validacao.motivo || "Contrato não renovado ou acesso bloqueado.";
+      }
+      return;
+    }
+
     activeEmpresaId = user.uid;
     authScreenEl?.classList.add("hidden");
     appShellEl?.classList.remove("hidden");
 
-    await carregarDadosEmpresa(activeEmpresaId, user);
+    await carregarDadosEmpresa(activeEmpresaId, user, validacao.dados || null);
     sincronizarAcessoAdmGeral();
     await carregarTodosDados(activeEmpresaId);
   });
