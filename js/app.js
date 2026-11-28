@@ -932,6 +932,311 @@ function renderSecoesDivulgacao() {
   }
 }
 
+function garantirModulosExtras() {
+  const navList = sidebarEl?.querySelector(".nav-list");
+  const mainContent = document.querySelector(".main-content");
+  if (!navList || !mainContent) return;
+
+  const viewClientes = document.getElementById("view-clientes");
+  if (viewClientes && !document.getElementById("mt-box-qrcode-cliente")) {
+    const qrBox = document.createElement("div");
+    qrBox.id = "mt-box-qrcode-cliente";
+    qrBox.className = "card hidden";
+    viewClientes.appendChild(qrBox);
+  }
+
+  const extras = [
+    {
+      view: "agendamento-whatsapp",
+      label: "Agenda e WhatsApp",
+      titulo: "Agenda Aberta, Confirmação e Retorno WhatsApp",
+      html: `
+        <div class="card">
+          <h3>Configuração da Agenda Aberta e Programa de Indicação</h3>
+          <div class="form-grid">
+            <label class="field">
+              <span>WhatsApp da Empresa com DDD</span>
+              <input type="tel" id="mt-wa-numero" placeholder="13999999999" />
+            </label>
+            <label class="field">
+              <span>Data Aberta para Agendamento</span>
+              <input type="date" id="mt-ag-dia-aberto" />
+            </label>
+            <label class="field">
+              <span>Meta de Indicações Concluídas p/ Voucher</span>
+              <input type="number" min="1" id="mt-meta-indicacoes" placeholder="5" />
+            </label>
+            <label class="field">
+              <span>Benefício / Voucher da Meta</span>
+              <input type="text" id="mt-premio-voucher" placeholder="Ex: Desconto ou cortesia combinada" />
+            </label>
+            <div class="form-actions">
+              <button type="button" id="mt-btn-salvar-config-ag" class="btn btn-primary">Salvar Configurações</button>
+            </div>
+          </div>
+          <p class="muted-text" style="margin-top:10px;">
+            Dias abertos ativos: <strong id="mt-dias-abertos-texto"></strong> | Horários padrão: <strong>${esc(HORARIOS_PADRAO.join(", "))}</strong>
+          </p>
+        </div>
+
+        <div class="card">
+          <h3>Solicitações de Agendamento (Confirmar, Alterar ou Recusar)</h3>
+          <div id="mt-lista-agendamentos" class="table-wrap"></div>
+        </div>
+
+        <div id="mt-retorno-wa" class="card hidden"></div>
+      `
+    },
+    {
+      view: "portfolio",
+      label: "Portfólio Divulgação",
+      titulo: "Portfólio para Divulgação",
+      html: `
+        <div class="card">
+          <h3>Apresentação Pública da Empresa</h3>
+          <div class="form-grid">
+            <label class="field">
+              <span>Resumo do Portfólio</span>
+              <input type="text" id="mt-port-desc" placeholder="Descrição breve para divulgar" />
+            </label>
+            <div class="form-actions">
+              <button type="button" id="mt-btn-salvar-port-desc" class="btn btn-primary">Salvar Descrição</button>
+            </div>
+          </div>
+          <p class="muted-text" style="margin-top:10px;">
+            Link base: <strong id="mt-link-divulgacao-atual"></strong>
+          </p>
+        </div>
+
+        <form id="mt-form-portfolio-item" class="card form-grid">
+          <label class="field">
+            <span>Título do Destaque / Serviço</span>
+            <input type="text" id="mt-port-item-titulo" required placeholder="Ex: Atendimento & Orçamento" />
+          </label>
+          <label class="field">
+            <span>Detalhes para o Cliente</span>
+            <input type="text" id="mt-port-item-resumo" required placeholder="Ex: Agendamento rápido e atendimento direto" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Adicionar ao Portfólio</button>
+          </div>
+        </form>
+
+        <div id="mt-lista-portfolio" class="card table-wrap"></div>
+      `
+    },
+    {
+      view: "galeria-redes",
+      label: "Galeria Redes Sociais",
+      titulo: "Galeria de Imagens para Redes Sociais",
+      html: `
+        <form id="mt-form-galeria" class="card form-grid">
+          <label class="field">
+            <span>Título da Arte / Post</span>
+            <input type="text" id="mt-gal-titulo" required placeholder="Ex: Agende seu horário" />
+          </label>
+          <label class="field">
+            <span>URL da Imagem (opcional)</span>
+            <input type="url" id="mt-gal-url" placeholder="https://..." />
+          </label>
+          <label class="field">
+            <span>Legenda Pronta para Copiar</span>
+            <input type="text" id="mt-gal-legenda" required placeholder="Texto para divulgar nas redes sociais" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Adicionar à Galeria</button>
+          </div>
+        </form>
+
+        <div id="mt-grid-galeria" class="plans-grid"></div>
+      `
+    }
+  ];
+
+  for (const item of extras) {
+    if (!navList.querySelector(`[data-view="${item.view}"]`)) {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "nav-item";
+      btn.dataset.view = item.view;
+      btn.textContent = item.label;
+      btn.addEventListener("click", () => alternarView(item.view));
+      li.appendChild(btn);
+      navList.appendChild(li);
+    }
+
+    if (!document.getElementById(`view-${item.view}`)) {
+      const sec = document.createElement("section");
+      sec.id = `view-${item.view}`;
+      sec.className = "view-panel";
+      sec.innerHTML = `
+        <div class="section-header">
+          <h2>${esc(item.titulo)}</h2>
+        </div>
+        ${item.html}
+      `;
+      mainContent.appendChild(sec);
+    }
+  }
+
+  ajustarPlaceholderClienteNeutro();
+
+  if (modulosExtrasProntos) return;
+  modulosExtrasProntos = true;
+
+  document.getElementById("mt-btn-salvar-config-ag")?.addEventListener("click", () => {
+    const estado = carregarEstadoDivulgacao();
+    const waVal = document.getElementById("mt-wa-numero")?.value.trim();
+    const diaVal = document.getElementById("mt-ag-dia-aberto")?.value.trim();
+    const metaVal = Number(document.getElementById("mt-meta-indicacoes")?.value || 0);
+    const premioVal = document.getElementById("mt-premio-voucher")?.value.trim();
+
+    if (waVal !== undefined) estado.whatsappNumero = waVal;
+    if (diaVal && !estado.diasAbertos.includes(diaVal)) {
+      estado.diasAbertos.unshift(diaVal);
+    }
+    if (metaVal >= 1) estado.metaIndicacoes = metaVal;
+    if (premioVal) estado.premioVoucher = premioVal;
+
+    salvarEstadoDivulgacao(estado);
+    renderAgendamentosPainel();
+    renderSecoesDivulgacao();
+  });
+
+  document.getElementById("mt-btn-salvar-port-desc")?.addEventListener("click", () => {
+    const estado = carregarEstadoDivulgacao();
+    estado.portfolioDescricao =
+      document.getElementById("mt-port-desc")?.value.trim() || estado.portfolioDescricao;
+    salvarEstadoDivulgacao(estado);
+    renderSecoesDivulgacao();
+  });
+
+  document.getElementById("mt-form-portfolio-item")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const titulo = document.getElementById("mt-port-item-titulo")?.value.trim() || "";
+    const resumo = document.getElementById("mt-port-item-resumo")?.value.trim() || "";
+    if (!titulo || !resumo) return;
+    const estado = carregarEstadoDivulgacao();
+    estado.portfolioItens.push({ id: `p_${Date.now()}`, titulo, resumo });
+    salvarEstadoDivulgacao(estado);
+    e.target.reset();
+    renderSecoesDivulgacao();
+  });
+
+  document.getElementById("mt-form-galeria")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const titulo = document.getElementById("mt-gal-titulo")?.value.trim() || "";
+    const imagemUrl = document.getElementById("mt-gal-url")?.value.trim() || "";
+    const legenda = document.getElementById("mt-gal-legenda")?.value.trim() || "";
+    if (!titulo || !legenda) return;
+
+    const estado = carregarEstadoDivulgacao();
+    estado.galeriaItens.push({ id: `g_${Date.now()}`, titulo, imagemUrl, legenda });
+    salvarEstadoDivulgacao(estado);
+    e.target.reset();
+    renderSecoesDivulgacao();
+  });
+
+  document.addEventListener("click", async (e) => {
+    const btnQr = e.target.closest("[data-ver-qr-cliente]");
+    if (btnQr) {
+      const cli = cacheClientes.find((c) => c.id === btnQr.dataset.verQrCliente);
+      if (cli) renderCartaoQrCliente(cli);
+      return;
+    }
+
+    const btnConcluirAt = e.target.closest("[data-concluir-cliente]");
+    if (btnConcluirAt) {
+      const id = btnConcluirAt.dataset.concluirCliente;
+      await atualizarCliente(id, { atendimentoConcluido: true });
+      await carregarTodosDados(activeEmpresaId);
+      return;
+    }
+
+    const btnCopyLinkCli = e.target.closest("#mt-btn-copiar-link-cli");
+    if (btnCopyLinkCli) {
+      const link = btnCopyLinkCli.dataset.linkCli || "";
+      navigator.clipboard?.writeText(link).catch(() => {});
+      btnCopyLinkCli.textContent = "Link copiado";
+      setTimeout(() => { btnCopyLinkCli.textContent = "Copiar link"; }, 1500);
+      return;
+    }
+
+    const btnAgAcao = e.target.closest("[data-ag-acao][data-ag-id]");
+    if (btnAgAcao) {
+      const acao = btnAgAcao.dataset.agAcao;
+      const agId = btnAgAcao.dataset.agId;
+      const ag = cacheAgendamentos.find((x) => x.id === agId);
+      if (!ag) return;
+
+      let novoStatus = ag.status;
+      let novoHorario = ag.hora;
+      let msgTexto = "";
+
+      if (acao === "confirmar") {
+        novoStatus = "Confirmado";
+        msgTexto = `Olá ${ag.clienteNome}, seu agendamento em ${getNomeEmpresaAtual()} para ${ag.data} às ${ag.hora} foi CONFIRMADO.`;
+      } else if (acao === "alterar") {
+        const sugestao = window.prompt("Informe o novo dia/horário sugerido para o cliente:", `${ag.data} às ${ag.hora}`);
+        if (!sugestao) return;
+        novoStatus = "Alteração sugerida";
+        novoHorario = sugestao.trim();
+        msgTexto = `Olá ${ag.clienteNome}, sobre seu agendamento em ${getNomeEmpresaAtual()}, sugerimos ajustar para: ${novoHorario}. Podemos confirmar?`;
+      } else if (acao === "recusar") {
+        novoStatus = "Recusado";
+        msgTexto = `Olá ${ag.clienteNome}, o horário de ${ag.data} às ${ag.hora} em ${getNomeEmpresaAtual()} não está disponível. Vamos combinar outro horário?`;
+      }
+
+      await atualizarAgendamento(agId, { status: novoStatus, hora: novoHorario });
+      await carregarTodosDados(activeEmpresaId);
+
+      const foneCli = limparTelefoneWhatsApp(ag.clienteTelefone);
+      const waLink = foneCli
+        ? `https://wa.me/${foneCli}?text=${encodeURIComponent(msgTexto)}`
+        : `https://wa.me/?text=${encodeURIComponent(msgTexto)}`;
+
+      const retEl = document.getElementById("mt-retorno-wa");
+      if (retEl) {
+        retEl.classList.remove("hidden");
+        retEl.innerHTML = `
+          <h3>Mensagem de Retorno Pronta (${esc(novoStatus)})</h3>
+          <p class="muted-text" style="margin-bottom:10px;">${esc(msgTexto)}</p>
+          <a href="${esc(waLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            Enviar Retorno no WhatsApp
+          </a>
+        `;
+      }
+      return;
+    }
+
+    const delPort = e.target.closest("[data-del-port]");
+    if (delPort) {
+      const estado = carregarEstadoDivulgacao();
+      estado.portfolioItens = estado.portfolioItens.filter((x) => x.id !== delPort.dataset.delPort);
+      salvarEstadoDivulgacao(estado);
+      renderSecoesDivulgacao();
+      return;
+    }
+
+    const delGal = e.target.closest("[data-del-gal]");
+    if (delGal) {
+      const estado = carregarEstadoDivulgacao();
+      estado.galeriaItens = estado.galeriaItens.filter((x) => x.id !== delGal.dataset.delGal);
+      salvarEstadoDivulgacao(estado);
+      renderSecoesDivulgacao();
+      return;
+    }
+
+    const copyBtn = e.target.closest("[data-copy-legenda]");
+    if (copyBtn) {
+      navigator.clipboard?.writeText(copyBtn.dataset.copyLegenda || "").catch(() => {});
+      copyBtn.textContent = "Legenda copiada";
+      setTimeout(() => { copyBtn.textContent = "Copiar legenda"; }, 1500);
+    }
+  });
+}
+
 function renderModoAgendamentoPublico(params) {
   authScreenEl?.classList.add("hidden");
   appShellEl?.classList.remove("hidden");
@@ -1134,4 +1439,135 @@ function configurarEventosPrincipais() {
     const status = document.getElementById("mt-srv-status")?.value || "Em andamento";
     if (!titulo) return;
 
-    await adicionarSubcolecao(activeEmpresaId, "servicos", { titulo, cliente, valor, status
+    await adicionarSubcolecao(activeEmpresaId, "servicos", { titulo, cliente, valor, status });
+    e.target.reset();
+    await carregarTodosDados(activeEmpresaId);
+  });
+
+  formLancamentoEl?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const descricao = document.getElementById("mt-fin-desc")?.value.trim() || "";
+    const tipo = document.getElementById("mt-fin-tipo")?.value || "entrada";
+    const valor = Number(document.getElementById("mt-fin-valor")?.value || 0);
+    if (!descricao || valor <= 0) return;
+
+    await adicionarSubcolecao(activeEmpresaId, "financeiro", { descricao, tipo, valor });
+    e.target.reset();
+    await carregarTodosDados(activeEmpresaId);
+  });
+
+  formMontarEquipeEl?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nome = document.getElementById("mt-eq-nome")?.value.trim() || "";
+    const lider = document.getElementById("mt-eq-lider")?.value.trim() || "";
+    const membros = document.getElementById("mt-eq-membros")?.value.trim() || "";
+    const turno = document.getElementById("mt-eq-turno")?.value.trim() || "";
+    if (!nome || !lider) return;
+
+    await adicionarSubcolecao(activeEmpresaId, "equipes", { nome, lider, membros, turno });
+    e.target.reset();
+    await carregarTodosDados(activeEmpresaId);
+  });
+
+  gridPlanosEl?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-selecionar-plano]");
+    if (!btn) return;
+    planoAtualId = btn.dataset.selecionarPlano;
+    atualizarBadgePlano();
+    renderPlanosCatalogo();
+
+    await setDoc(
+      doc(db, ROOT_COLLECTION, activeEmpresaId),
+      { planoId: planoAtualId, atualizadoEm: new Date().toISOString() },
+      { merge: true }
+    ).catch(() => {});
+  });
+
+  // Eventos exclusivos do ADM Geral
+  document.getElementById("mt-adm-busca-cliente")?.addEventListener("input", (e) => {
+    filtroBuscaAdm = e.target.value || "";
+    renderTabelaAdmGeral();
+  });
+
+  document.getElementById("mt-adm-btn-atualizar")?.addEventListener("click", () => {
+    carregarClientesAdmGeral();
+  });
+
+  document.getElementById("mt-adm-lista-clientes")?.addEventListener("change", async (e) => {
+    const selectPlano = e.target.closest("[data-adm-plano-id]");
+    if (!selectPlano || !ehAdmGeral(currentUser)) return;
+    const empId = selectPlano.dataset.admPlanoId;
+    const novoPlano = selectPlano.value;
+    await updateDoc(doc(db, ROOT_COLLECTION, empId), {
+      planoId: novoPlano,
+      atualizadoPorAdmGeralEm: new Date().toISOString()
+    }).catch(() => {});
+    await carregarClientesAdmGeral();
+  });
+
+  document.getElementById("mt-adm-lista-clientes")?.addEventListener("click", async (e) => {
+    if (!ehAdmGeral(currentUser)) return;
+
+    const btnStatus = e.target.closest("[data-adm-toggle-status]");
+    if (btnStatus) {
+      const empId = btnStatus.dataset.admToggleStatus;
+      const ativar = btnStatus.dataset.ativar === "true";
+      await updateDoc(doc(db, ROOT_COLLECTION, empId), {
+        ativo: ativar,
+        status: ativar ? "ativo" : "suspenso",
+        atualizadoPorAdmGeralEm: new Date().toISOString()
+      }).catch(() => {});
+      await carregarClientesAdmGeral();
+      return;
+    }
+
+    const btnExcluir = e.target.closest("[data-adm-excluir-id]");
+    if (btnExcluir) {
+      const empId = btnExcluir.dataset.admExcluirId;
+      const nomeCli = btnExcluir.dataset.admExcluirNome || empId;
+      if (!window.confirm(`Deseja excluir o cadastro da empresa "${nomeCli}"?`)) return;
+      await deleteDoc(doc(db, ROOT_COLLECTION, empId)).catch(() => {});
+      await carregarClientesAdmGeral();
+    }
+  });
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    btnInstalarEl?.classList.remove("hidden");
+  });
+
+  btnInstalarEl?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => {});
+    deferredInstallPrompt = null;
+    btnInstalarEl.classList.add("hidden");
+  });
+}
+
+configurarEventosPrincipais();
+garantirModulosExtras();
+
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get("modo") === "agendamento") {
+  renderModoAgendamentoPublico(urlParams);
+} else {
+  onAuthStateChanged(auth, async (user) => {
+    currentUser = user;
+    if (!user) {
+      authScreenEl?.classList.remove("hidden");
+      appShellEl?.classList.add("hidden");
+      sincronizarAcessoAdmGeral();
+      return;
+    }
+
+    activeEmpresaId = user.uid;
+    authScreenEl?.classList.add("hidden");
+    appShellEl?.classList.remove("hidden");
+
+    await carregarDadosEmpresa(activeEmpresaId, user);
+    sincronizarAcessoAdmGeral();
+    await carregarTodosDados(activeEmpresaId);
+  });
+}
