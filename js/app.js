@@ -26,6 +26,7 @@ const EMAILS_ADM_GERAL = [
 const ROOT_COLLECTION = "multitech_empresas";
 const DEMO_EMPRESA_ID = "admin_geral_multitech";
 const STORAGE_EMPRESA_KEY = "multitech_nome_empresa_custom";
+const STORAGE_PRECOS_PLANOS_KEY = "multitech_precos_planos_v2";
 const STORAGE_DIVULGACAO_KEY = "multitech_divulgacao_v2";
 const STORAGE_LOCAL_DB_KEY = "multitech_dados_locais_v2";
 
@@ -33,28 +34,28 @@ const PLANOS_CATALOGO = [
   {
     id: "basic",
     nome: "Basic",
-    preco: "R$ 39,90",
+    precoPadrao: "R$ 39,90",
     limiteOperadores: 2,
     descricao: "Operação essencial para cadastro de clientes, agenda e atendimentos."
   },
   {
     id: "standard",
     nome: "Standard",
-    preco: "R$ 59,90",
+    precoPadrao: "R$ 59,90",
     limiteOperadores: 5,
     descricao: "Gestão completa com serviços, financeiro visual, equipes e indicações."
   },
   {
     id: "advanced",
     nome: "Advanced",
-    preco: "R$ 89,90",
+    precoPadrao: "R$ 89,90",
     limiteOperadores: 12,
     descricao: "Controle ampliado com mais profissionais, equipes e visão financeira."
   },
   {
     id: "premium",
     nome: "Premium",
-    preco: "R$ 129,90",
+    precoPadrao: "R$ 129,90",
     limiteOperadores: 99,
     descricao: "Capacidade máxima de profissionais, equipes e recursos sem travas."
   }
@@ -107,6 +108,7 @@ const gridPlanosEl = document.getElementById("mt-grid-planos");
 let currentUser = null;
 let activeEmpresaId = DEMO_EMPRESA_ID;
 let planoAtualId = "standard";
+let precosPlanosCustom = {};
 let deferredInstallPrompt = null;
 let modulosExtrasProntos = false;
 let eventosPrincipaisProntos = false;
@@ -135,6 +137,40 @@ function esc(valor) {
 function formatarMoeda(valor) {
   const num = Number(valor) || 0;
   return num.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function normalizarValorPlano(entrada, fallback) {
+  const texto = String(entrada ?? "").trim();
+  if (!texto) return fallback;
+  const limpo = texto.replace(/[^\d.,]/g, "").replace(",", ".");
+  const num = Number(limpo);
+  if (!Number.isNaN(num) && num > 0) {
+    return formatarMoeda(num);
+  }
+  return texto;
+}
+
+function carregarPrecosPlanosLocais() {
+  try {
+    const raw = localStorage.getItem(STORAGE_PRECOS_PLANOS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function salvarPrecosPlanosLocais(mapa) {
+  try {
+    localStorage.setItem(STORAGE_PRECOS_PLANOS_KEY, JSON.stringify(mapa));
+  } catch (_) {}
+}
+
+function obterPrecoPlano(planoId) {
+  const base = PLANOS_CATALOGO.find((p) => p.id === planoId) || PLANOS_CATALOGO[1];
+  const custom = precosPlanosCustom?.[planoId];
+  return custom ? normalizarValorPlano(custom, base.precoPadrao) : base.precoPadrao;
 }
 
 function gerarCodigoCliente(seed = "") {
@@ -329,8 +365,9 @@ function ajustarPlaceholderClienteNeutro() {
 
 function atualizarBadgePlano() {
   const planoObj = PLANOS_CATALOGO.find((p) => p.id === planoAtualId) || PLANOS_CATALOGO[1];
+  const precoAtual = obterPrecoPlano(planoObj.id);
   if (planoBadgeEl) {
-    planoBadgeEl.textContent = `Plano: ${planoObj.nome} (${planoObj.preco})`;
+    planoBadgeEl.textContent = `Plano: ${planoObj.nome} (${precoAtual})`;
   }
 }
 
@@ -338,18 +375,28 @@ function renderPlanosCatalogo() {
   if (!gridPlanosEl) return;
   gridPlanosEl.innerHTML = PLANOS_CATALOGO.map((plano) => {
     const ativo = plano.id === planoAtualId;
+    const precoAtual = obterPrecoPlano(plano.id);
     return `
       <article class="card">
-        <h3>${esc(plano.nome)} — ${esc(plano.preco)}/mês</h3>
+        <h3>${esc(plano.nome)} — <span>${esc(precoAtual)}</span>/mês</h3>
         <p class="muted-text"><strong>Limite de operadores:</strong> ${plano.limiteOperadores}</p>
         <p class="muted-text" style="margin:8px 0 12px;">${esc(plano.descricao)}</p>
-        <button
-          type="button"
-          class="btn ${ativo ? "btn-outline" : "btn-primary"} btn-sm"
-          data-selecionar-plano="${esc(plano.id)}"
-        >
-          ${ativo ? "Plano Ativo" : "Ativar este Plano"}
-        </button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button
+            type="button"
+            class="btn ${ativo ? "btn-outline" : "btn-primary"} btn-sm"
+            data-selecionar-plano="${esc(plano.id)}"
+          >
+            ${ativo ? "Plano Ativo" : "Ativar este Plano"}
+          </button>
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            data-editar-valor-plano="${esc(plano.id)}"
+          >
+            Editar valor
+          </button>
+        </div>
       </article>
     `;
   }).join("");
@@ -593,10 +640,10 @@ function renderTabelaAdmGeral() {
                 <td>${esc(cli.email || "-")}</td>
                 <td>
                   <select data-adm-plano-id="${esc(cli.id)}">
-                    <option value="basic" ${planoCli === "basic" ? "selected" : ""}>Basic (R$ 39,90)</option>
-                    <option value="standard" ${planoCli === "standard" ? "selected" : ""}>Standard (R$ 59,90)</option>
-                    <option value="advanced" ${planoCli === "advanced" ? "selected" : ""}>Advanced (R$ 89,90)</option>
-                    <option value="premium" ${planoCli === "premium" ? "selected" : ""}>Premium (R$ 129,90)</option>
+                    <option value="basic" ${planoCli === "basic" ? "selected" : ""}>Basic (${esc(obterPrecoPlano("basic"))})</option>
+                    <option value="standard" ${planoCli === "standard" ? "selected" : ""}>Standard (${esc(obterPrecoPlano("standard"))})</option>
+                    <option value="advanced" ${planoCli === "advanced" ? "selected" : ""}>Advanced (${esc(obterPrecoPlano("advanced"))})</option>
+                    <option value="premium" ${planoCli === "premium" ? "selected" : ""}>Premium (${esc(obterPrecoPlano("premium"))})</option>
                   </select>
                 </td>
                 <td><strong>${suspenso ? "Suspenso" : "Ativo"}</strong></td>
@@ -696,10 +743,13 @@ async function atualizarAgendamento(agId, dados) {
 }
 
 async function carregarDadosEmpresa(empresaId, user) {
+  precosPlanosCustom = carregarPrecosPlanosLocais();
+
   let dados = {
     nomeEmpresa: obterNomeEmpresaSalvo() || "Multitech",
     email: user?.email || "Administrador Geral",
     planoId: planoAtualId,
+    precosPlanos: precosPlanosCustom,
     ativo: true,
     status: "ativo"
   };
@@ -713,6 +763,7 @@ async function carregarDadosEmpresa(empresaId, user) {
         nomeEmpresa: dados.nomeEmpresa,
         email: user.email || "",
         planoId: dados.planoId,
+        precosPlanos: dados.precosPlanos,
         ativo: true,
         status: "ativo",
         criadoEm: new Date().toISOString()
@@ -721,6 +772,11 @@ async function carregarDadosEmpresa(empresaId, user) {
   } catch (_) {}
 
   planoAtualId = dados.planoId || "standard";
+  if (dados.precosPlanos && typeof dados.precosPlanos === "object") {
+    precosPlanosCustom = { ...precosPlanosCustom, ...dados.precosPlanos };
+    salvarPrecosPlanosLocais(precosPlanosCustom);
+  }
+
   aplicarNomeEmpresaNaTela(dados.nomeEmpresa);
   if (empresaEmailEl) {
     empresaEmailEl.textContent = user?.email || dados.email || "Administrador Geral";
@@ -1373,6 +1429,7 @@ function configurarEventosPrincipais() {
         nomeEmpresa,
         email,
         planoId: "standard",
+        precosPlanos: precosPlanosCustom,
         ativo: true,
         status: "ativo",
         criadoEm: new Date().toISOString()
@@ -1470,6 +1527,42 @@ function configurarEventosPrincipais() {
   });
 
   gridPlanosEl?.addEventListener("click", async (e) => {
+    const btnEditarValor = e.target.closest("[data-editar-valor-plano]");
+    if (btnEditarValor) {
+      const planoId = btnEditarValor.dataset.editarValorPlano;
+      const planoObj = PLANOS_CATALOGO.find((p) => p.id === planoId);
+      if (!planoObj) return;
+
+      const precoAtual = obterPrecoPlano(planoId);
+      const novoValorBruto = window.prompt(
+        `Digite o novo valor mensal do plano ${planoObj.nome} (a descrição continua igual):`,
+        precoAtual
+      );
+      if (!novoValorBruto) return;
+
+      const valorFormatado = normalizarValorPlano(novoValorBruto, precoAtual);
+      precosPlanosCustom = {
+        ...precosPlanosCustom,
+        [planoId]: valorFormatado
+      };
+      salvarPrecosPlanosLocais(precosPlanosCustom);
+      atualizarBadgePlano();
+      renderPlanosCatalogo();
+      if (ehAdmGeral(currentUser)) {
+        renderTabelaAdmGeral();
+      }
+
+      await setDoc(
+        doc(db, ROOT_COLLECTION, activeEmpresaId),
+        {
+          precosPlanos: precosPlanosCustom,
+          atualizadoEm: new Date().toISOString()
+        },
+        { merge: true }
+      ).catch(() => {});
+      return;
+    }
+
     const btn = e.target.closest("[data-selecionar-plano]");
     if (!btn) return;
     planoAtualId = btn.dataset.selecionarPlano;
