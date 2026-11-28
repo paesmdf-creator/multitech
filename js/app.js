@@ -13,7 +13,9 @@ import {
   getDocs,
   addDoc,
   updateDoc,
-  deleteDoc
+  deleteDoc,
+  query,
+  where
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import { auth, db } from "./firebase-config.js";
@@ -29,6 +31,7 @@ const STORAGE_EMPRESA_KEY = "multitech_nome_empresa_custom";
 const STORAGE_PRECOS_PLANOS_KEY = "multitech_precos_planos_v2";
 const STORAGE_DIVULGACAO_KEY = "multitech_divulgacao_v2";
 const STORAGE_LOCAL_DB_KEY = "multitech_dados_locais_v2";
+const DURACAO_CICLO_MS = 30 * 24 * 60 * 60 * 1000;
 
 const PLANOS_CATALOGO = [
   {
@@ -543,7 +546,69 @@ function renderCartaoQrCliente(cliente) {
   `;
 }
 
-// --- MÓDULO EXCLUSIVO DO ADM GERAL (CADASTRO E GERENCIAMENTO DE LOJAS) ---
+// --- MÓDULO EXCLUSIVO DO ADM GERAL (CADASTRO, DIAS RESTANTES E GERENCIAMENTO) ---
+
+function calcularDiasRestantesPlano(docEmpresa) {
+  const baseData =
+    docEmpresa.renovadoEm ||
+    docEmpresa.criadoPorAdmGeralEm ||
+    docEmpresa.criadoEm;
+  const inicio = baseData ? new Date(baseData).getTime() : Date.now();
+  const vencimento = docEmpresa.vencimentoEm
+    ? new Date(docEmpresa.vencimentoEm).getTime()
+    : (Number.isNaN(inicio) ? Date.now() : inicio) + DURACAO_CICLO_MS;
+
+  if (Number.isNaN(vencimento)) return 30;
+  return Math.max(0, Math.ceil((vencimento - Date.now()) / (24 * 60 * 60 * 1000)));
+}
+
+function garantirEstruturaAdmGeral() {
+  const navList = sidebarEl?.querySelector(".nav-list");
+  const mainContent = document.querySelector(".main-content");
+  if (!navList || !mainContent) return;
+
+  if (!document.getElementById("mt-nav-adm-geral")) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.id = "mt-nav-adm-geral";
+    btn.type = "button";
+    btn.className = "nav-item hidden";
+    btn.dataset.view = "adm-geral";
+    btn.textContent = "ADM Geral (Lojas)";
+    btn.addEventListener("click", () => alternarView("adm-geral"));
+    li.appendChild(btn);
+    navList.prepend(li);
+  }
+
+  if (!document.getElementById("view-adm-geral")) {
+    const sec = document.createElement("section");
+    sec.id = "view-adm-geral";
+    sec.className = "view-panel";
+    sec.innerHTML = `
+      <div class="section-header">
+        <h2>ADM Geral — Lojas e Assinaturas</h2>
+        <button type="button" id="mt-adm-btn-atualizar" class="btn btn-outline btn-sm">Atualizar Lista</button>
+      </div>
+      <div class="kpi-grid" style="margin-bottom:16px;">
+        <article class="card"><span class="muted-text">TOTAL DE LOJAS</span><h3 id="mt-adm-kpi-total">0</h3></article>
+        <article class="card"><span class="muted-text">ATIVAS</span><h3 id="mt-adm-kpi-ativos">0</h3></article>
+        <article class="card"><span class="muted-text">SUSPENSAS</span><h3 id="mt-adm-kpi-suspensos">0</h3></article>
+      </div>
+      <div id="mt-adm-geral-view-slot"></div>
+      <div class="card">
+        <div class="form-grid" style="margin-bottom:12px;">
+          <label class="field">
+            <span>Buscar loja por nome, e-mail ou ID</span>
+            <input type="text" id="mt-adm-busca-cliente" placeholder="Digite para filtrar..." />
+          </label>
+        </div>
+        <p id="mt-adm-status-msg" class="muted-text"></p>
+        <div id="mt-adm-lista-clientes" class="table-wrap"></div>
+      </div>
+    `;
+    mainContent.appendChild(sec);
+  }
+}
 
 function garantirFormularioCadastroLojaAdm() {
   const panelDash = document.getElementById("mt-adm-geral-panel");
@@ -615,7 +680,7 @@ function garantirFormularioCadastroLojaAdm() {
       resEl.classList.remove("hidden");
       resEl.innerHTML = `
         <h3>Loja Cadastrada: ${esc(nomeLoja)}</h3>
-        <p class="muted-text">ID: <strong>${esc(lojaId)}</strong> | E-mail: <strong>${esc(emailLoja)}</strong></p>
+        <p class="muted-text">ID: <strong>${esc(lojaId)}</strong> | E-mail: <strong>${esc(emailLoja)}</strong> | Ciclo: <strong>30 dias</strong></p>
         <p class="muted-text" style="word-break:break-all;margin-top:6px;">
           Link de divulgação: <strong>${esc(linkDivulgacao)}</strong>
         </p>
@@ -632,16 +697,19 @@ function garantirFormularioCadastroLojaAdm() {
 }
 
 async function cadastrarLojaAdmGeral({ id, nomeEmpresa, email, planoId = "standard", linkDivulgacao = "" }) {
+  const agora = Date.now();
   const payload = {
     nomeEmpresa,
-    email,
+    email: String(email || "").trim().toLowerCase(),
     planoId,
     linkDivulgacao: linkDivulgacao || gerarUrlDivulgacaoLoja(id, nomeEmpresa),
     ativo: true,
     contratoAtivo: true,
     status: "ativo",
-    criadoPorAdmGeralEm: new Date().toISOString(),
-    atualizadoEm: new Date().toISOString()
+    criadoPorAdmGeralEm: new Date(agora).toISOString(),
+    renovadoEm: new Date(agora).toISOString(),
+    vencimentoEm: new Date(agora + DURACAO_CICLO_MS).toISOString(),
+    atualizadoEm: new Date(agora).toISOString()
   };
 
   await setDoc(doc(db, ROOT_COLLECTION, id), payload, { merge: true }).catch((err) => {
@@ -651,7 +719,58 @@ async function cadastrarLojaAdmGeral({ id, nomeEmpresa, email, planoId = "standa
   await carregarClientesAdmGeral();
 }
 
+async function vincularPreCadastroPorEmail(user, nomeFallback = "Minha Loja") {
+  const emailNorm = String(user?.email || "").trim().toLowerCase();
+  if (!user || !emailNorm) return null;
+
+  const docUidRef = doc(db, ROOT_COLLECTION, user.uid);
+  const snapUid = await getDoc(docUidRef).catch(() => null);
+  if (snapUid && snapUid.exists()) {
+    return snapUid.data();
+  }
+
+  let preDados = null;
+  let preDocId = null;
+
+  try {
+    const q = query(collection(db, ROOT_COLLECTION), where("email", "==", emailNorm));
+    const snapQuery = await getDocs(q);
+    if (!snapQuery.empty) {
+      const encontrado = snapQuery.docs[0];
+      preDocId = encontrado.id;
+      preDados = encontrado.data();
+    }
+  } catch (_) {}
+
+  const agora = Date.now();
+  const nomeFinal = preDados?.nomeEmpresa || nomeFallback;
+  const dadosFinal = {
+    nomeEmpresa: nomeFinal,
+    email: emailNorm,
+    planoId: preDados?.planoId || "standard",
+    precosPlanos: preDados?.precosPlanos || precosPlanosCustom,
+    linkDivulgacao: preDados?.linkDivulgacao || gerarUrlDivulgacaoLoja(user.uid, nomeFinal),
+    ativo: preDados?.ativo !== false,
+    contratoAtivo: preDados?.contratoAtivo !== false,
+    status: preDados?.status || "ativo",
+    criadoEm: preDados?.criadoPorAdmGeralEm || preDados?.criadoEm || new Date(agora).toISOString(),
+    renovadoEm: preDados?.renovadoEm || new Date(agora).toISOString(),
+    vencimentoEm: preDados?.vencimentoEm || new Date(agora + DURACAO_CICLO_MS).toISOString(),
+    atualizadoEm: new Date(agora).toISOString()
+  };
+
+  await setDoc(docUidRef, dadosFinal, { merge: true }).catch(() => {});
+
+  if (preDocId && preDocId !== user.uid) {
+    await deleteDoc(doc(db, ROOT_COLLECTION, preDocId)).catch(() => {});
+  }
+
+  return dadosFinal;
+}
+
 function sincronizarAcessoAdmGeral() {
+  garantirEstruturaAdmGeral();
+
   const isAdm = ehAdmGeral(currentUser);
   const navAdm = document.getElementById("mt-nav-adm-geral");
   const panelDash = document.getElementById("mt-adm-geral-panel");
@@ -713,7 +832,11 @@ async function carregarClientesAdmGeral() {
 function atualizarKpisAdmGeral() {
   const total = cacheEmpresasAdm.length;
   const suspensos = cacheEmpresasAdm.filter(
-    (c) => c.ativo === false || c.status === "suspenso" || c.contratoAtivo === false
+    (c) =>
+      c.ativo === false ||
+      c.status === "suspenso" ||
+      c.contratoAtivo === false ||
+      calcularDiasRestantesPlano(c) <= 0
   ).length;
   const ativos = total - suspensos;
 
@@ -751,6 +874,7 @@ function renderTabelaAdmGeral() {
           <th>Loja / Cliente</th>
           <th>E-mail</th>
           <th>Plano</th>
+          <th>Dias Restantes</th>
           <th>Status</th>
           <th>Ações</th>
         </tr>
@@ -758,10 +882,12 @@ function renderTabelaAdmGeral() {
       <tbody>
         ${lista
           .map((cli) => {
+            const diasRestantes = calcularDiasRestantesPlano(cli);
             const suspenso =
               cli.ativo === false ||
               cli.status === "suspenso" ||
-              cli.contratoAtivo === false;
+              cli.contratoAtivo === false ||
+              diasRestantes <= 0;
             const nomeCli = cli.nomeEmpresa || cli.nome || "Loja sem nome";
             const planoCli = String(cli.planoId || cli.plano || "standard").toLowerCase();
             const linkLoja = cli.linkDivulgacao || gerarUrlDivulgacaoLoja(cli.id, nomeCli);
@@ -781,8 +907,16 @@ function renderTabelaAdmGeral() {
                     <option value="premium" ${planoCli === "premium" ? "selected" : ""}>Premium (${esc(obterPrecoPlano("premium"))})</option>
                   </select>
                 </td>
+                <td><strong>${diasRestantes} dia(s)</strong></td>
                 <td><strong>${suspenso ? "Suspenso" : "Ativo"}</strong></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    data-adm-renovar-id="${esc(cli.id)}"
+                  >
+                    +30 dias
+                  </button>
                   <button
                     type="button"
                     class="btn btn-outline btn-sm"
@@ -890,24 +1024,21 @@ async function validarContratoNoFirebase(user) {
   }
 
   try {
+    const dadosVinculados = await vincularPreCadastroPorEmail(user, obterNomeEmpresaSalvo() || "Minha Loja");
     const snap = await getDoc(doc(db, ROOT_COLLECTION, user.uid));
-    if (!snap.exists()) {
-      return {
-        permitido: false,
-        motivo: "Cadastro não encontrado ou contrato não renovado."
-      };
-    }
+    const dados = (snap && snap.exists() ? snap.data() : dadosVinculados) || {};
+    const diasRestantes = calcularDiasRestantesPlano(dados);
 
-    const dados = snap.data() || {};
     const bloqueado =
       dados.ativo === false ||
       dados.status === "suspenso" ||
-      dados.contratoAtivo === false;
+      dados.contratoAtivo === false ||
+      diasRestantes <= 0;
 
     if (bloqueado) {
       return {
         permitido: false,
-        motivo: "Contrato suspenso ou não renovado. Entre em contato com o ADM Geral."
+        motivo: "Plano vencido ou contrato suspenso. Solicite a renovação ao ADM Geral."
       };
     }
 
@@ -920,6 +1051,7 @@ async function validarContratoNoFirebase(user) {
 async function carregarDadosEmpresa(empresaId, user, dadosExistentes = null) {
   precosPlanosCustom = carregarPrecosPlanosLocais();
 
+  const agora = Date.now();
   let dados = {
     nomeEmpresa: obterNomeEmpresaSalvo() || "Multitech",
     email: user?.email || "Administrador Geral",
@@ -928,6 +1060,9 @@ async function carregarDadosEmpresa(empresaId, user, dadosExistentes = null) {
     ativo: true,
     contratoAtivo: true,
     status: "ativo",
+    criadoEm: new Date(agora).toISOString(),
+    renovadoEm: new Date(agora).toISOString(),
+    vencimentoEm: new Date(agora + DURACAO_CICLO_MS).toISOString(),
     ...(dadosExistentes || {})
   };
 
@@ -944,7 +1079,9 @@ async function carregarDadosEmpresa(empresaId, user, dadosExistentes = null) {
         ativo: true,
         contratoAtivo: true,
         status: "ativo",
-        criadoEm: new Date().toISOString()
+        criadoEm: dados.criadoEm,
+        renovadoEm: dados.renovadoEm,
+        vencimentoEm: dados.vencimentoEm
       });
     }
   } catch (_) {}
@@ -1608,23 +1745,14 @@ function configurarEventosPrincipais() {
     e.preventDefault();
     if (authErroEl) authErroEl.textContent = "";
     const nomeEmpresa = document.getElementById("mt-reg-empresa")?.value.trim() || "Minha Empresa";
-    const email = document.getElementById("mt-reg-email")?.value.trim() || "";
+    const email = document.getElementById("mt-reg-email")?.value.trim().toLowerCase() || "";
     const senha = document.getElementById("mt-reg-senha")?.value || "";
 
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, senha);
-      await setDoc(doc(db, ROOT_COLLECTION, cred.user.uid), {
-        nomeEmpresa,
-        email,
-        planoId: "standard",
-        precosPlanos: precosPlanosCustom,
-        ativo: true,
-        contratoAtivo: true,
-        status: "ativo",
-        criadoEm: new Date().toISOString()
-      });
+      const dadosVinculados = await vincularPreCadastroPorEmail(cred.user, nomeEmpresa);
       try {
-        localStorage.setItem(STORAGE_EMPRESA_KEY, nomeEmpresa);
+        localStorage.setItem(STORAGE_EMPRESA_KEY, dadosVinculados?.nomeEmpresa || nomeEmpresa);
       } catch (_) {}
     } catch (err) {
       if (authErroEl) authErroEl.textContent = err.message || "Falha ao criar conta.";
@@ -1771,17 +1899,15 @@ function configurarEventosPrincipais() {
     ).catch(() => {});
   });
 
-  // Eventos exclusivos do ADM Geral
-  document.getElementById("mt-adm-busca-cliente")?.addEventListener("input", (e) => {
-    filtroBuscaAdm = e.target.value || "";
-    renderTabelaAdmGeral();
+  // Eventos exclusivos do ADM Geral (delegados ao document para funcionar mesmo após re-render)
+  document.addEventListener("input", (e) => {
+    if (e.target?.id === "mt-adm-busca-cliente") {
+      filtroBuscaAdm = e.target.value || "";
+      renderTabelaAdmGeral();
+    }
   });
 
-  document.getElementById("mt-adm-btn-atualizar")?.addEventListener("click", () => {
-    carregarClientesAdmGeral();
-  });
-
-  document.getElementById("mt-adm-lista-clientes")?.addEventListener("change", async (e) => {
+  document.addEventListener("change", async (e) => {
     const selectPlano = e.target.closest("[data-adm-plano-id]");
     if (!selectPlano || !ehAdmGeral(currentUser)) return;
     const empId = selectPlano.dataset.admPlanoId;
@@ -1793,8 +1919,29 @@ function configurarEventosPrincipais() {
     await carregarClientesAdmGeral();
   });
 
-  document.getElementById("mt-adm-lista-clientes")?.addEventListener("click", async (e) => {
+  document.addEventListener("click", async (e) => {
+    if (e.target?.closest("#mt-adm-btn-atualizar") && ehAdmGeral(currentUser)) {
+      await carregarClientesAdmGeral();
+      return;
+    }
+
     if (!ehAdmGeral(currentUser)) return;
+
+    const btnRenovar = e.target.closest("[data-adm-renovar-id]");
+    if (btnRenovar) {
+      const empId = btnRenovar.dataset.admRenovarId;
+      const agora = Date.now();
+      await updateDoc(doc(db, ROOT_COLLECTION, empId), {
+        ativo: true,
+        contratoAtivo: true,
+        status: "ativo",
+        renovadoEm: new Date(agora).toISOString(),
+        vencimentoEm: new Date(agora + DURACAO_CICLO_MS).toISOString(),
+        atualizadoPorAdmGeralEm: new Date(agora).toISOString()
+      }).catch(() => {});
+      await carregarClientesAdmGeral();
+      return;
+    }
 
     const btnStatus = e.target.closest("[data-adm-toggle-status]");
     if (btnStatus) {
@@ -1837,6 +1984,7 @@ function configurarEventosPrincipais() {
 
 configurarEventosPrincipais();
 garantirModulosExtras();
+garantirEstruturaAdmGeral();
 
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get("modo") === "agendamento") {
