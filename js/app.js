@@ -18,6 +18,11 @@ import {
 
 import { auth, db } from "./firebase-config.js";
 
+// Coloque aqui o(s) e-mail(s) da sua conta exclusiva de ADM Geral
+const EMAILS_ADM_GERAL = [
+  "SEU_EMAIL_DE_ADM_GERAL@EXEMPLO.COM"
+];
+
 const ROOT_COLLECTION = "multitech_empresas";
 const DEMO_EMPRESA_ID = "admin_geral_multitech";
 const STORAGE_EMPRESA_KEY = "multitech_nome_empresa_custom";
@@ -104,11 +109,20 @@ let activeEmpresaId = DEMO_EMPRESA_ID;
 let planoAtualId = "standard";
 let deferredInstallPrompt = null;
 let modulosExtrasProntos = false;
+let eventosPrincipaisProntos = false;
 let cacheClientes = [];
 let cacheServicos = [];
 let cacheFinanceiro = [];
 let cacheEquipes = [];
 let cacheAgendamentos = [];
+let cacheEmpresasAdm = [];
+let filtroBuscaAdm = "";
+
+function ehAdmGeral(user) {
+  const email = String(user?.email || "").trim().toLowerCase();
+  if (!email) return false;
+  return EMAILS_ADM_GERAL.map((e) => e.trim().toLowerCase()).includes(email);
+}
 
 function esc(valor) {
   return String(valor ?? "")
@@ -300,6 +314,10 @@ function alternarView(viewName) {
     panel.classList.toggle("active", panel.id === `view-${viewName}`);
   });
   sidebarEl?.classList.remove("open");
+
+  if (viewName === "adm-geral" && ehAdmGeral(currentUser)) {
+    carregarClientesAdmGeral();
+  }
 }
 
 function ajustarPlaceholderClienteNeutro() {
@@ -307,6 +325,34 @@ function ajustarPlaceholderClienteNeutro() {
   if (obsInput) {
     obsInput.placeholder = "Observações, preferência de atendimento ou retorno";
   }
+}
+
+function atualizarBadgePlano() {
+  const planoObj = PLANOS_CATALOGO.find((p) => p.id === planoAtualId) || PLANOS_CATALOGO[1];
+  if (planoBadgeEl) {
+    planoBadgeEl.textContent = `Plano: ${planoObj.nome} (${planoObj.preco})`;
+  }
+}
+
+function renderPlanosCatalogo() {
+  if (!gridPlanosEl) return;
+  gridPlanosEl.innerHTML = PLANOS_CATALOGO.map((plano) => {
+    const ativo = plano.id === planoAtualId;
+    return `
+      <article class="card">
+        <h3>${esc(plano.nome)} — ${esc(plano.preco)}/mês</h3>
+        <p class="muted-text"><strong>Limite de operadores:</strong> ${plano.limiteOperadores}</p>
+        <p class="muted-text" style="margin:8px 0 12px;">${esc(plano.descricao)}</p>
+        <button
+          type="button"
+          class="btn ${ativo ? "btn-outline" : "btn-primary"} btn-sm"
+          data-selecionar-plano="${esc(plano.id)}"
+        >
+          ${ativo ? "Plano Ativo" : "Ativar este Plano"}
+        </button>
+      </article>
+    `;
+  }).join("");
 }
 
 function renderGraficoFinanceiro(receitas, saidas) {
@@ -427,309 +473,374 @@ function renderCartaoQrCliente(cliente) {
   `;
 }
 
-function garantirModulosExtras() {
-  const navList = sidebarEl?.querySelector(".nav-list");
-  const mainContent = document.querySelector(".main-content");
-  if (!navList || !mainContent) return;
+// --- MÓDULO EXCLUSIVO DO ADM GERAL (GERENCIAMENTO DE CLIENTES CADASTRADOS) ---
 
-  const viewClientes = document.getElementById("view-clientes");
-  if (viewClientes && !document.getElementById("mt-box-qrcode-cliente")) {
-    const qrBox = document.createElement("div");
-    qrBox.id = "mt-box-qrcode-cliente";
-    qrBox.className = "card hidden";
-    viewClientes.appendChild(qrBox);
+function sincronizarAcessoAdmGeral() {
+  const isAdm = ehAdmGeral(currentUser);
+  const navAdm = document.getElementById("mt-nav-adm-geral");
+  const panelDash = document.getElementById("mt-adm-geral-panel");
+  const slotView = document.getElementById("mt-adm-geral-view-slot");
+
+  if (navAdm) {
+    navAdm.classList.toggle("hidden", !isAdm);
   }
 
-  const extras = [
-    {
-      view: "agendamento-whatsapp",
-      label: "Agenda e WhatsApp",
-      titulo: "Agenda Aberta, Confirmação e Retorno WhatsApp",
-      html: `
-        <div class="card">
-          <h3>Configuração da Agenda Aberta e Programa de Indicação</h3>
-          <div class="form-grid">
-            <label class="field">
-              <span>WhatsApp da Empresa com DDD</span>
-              <input type="tel" id="mt-wa-numero" placeholder="13999999999" />
-            </label>
-            <label class="field">
-              <span>Data Aberta para Agendamento</span>
-              <input type="date" id="mt-ag-dia-aberto" />
-            </label>
-            <label class="field">
-              <span>Meta de Indicações Concluídas p/ Voucher</span>
-              <input type="number" min="1" id="mt-meta-indicacoes" placeholder="5" />
-            </label>
-            <label class="field">
-              <span>Benefício / Voucher da Meta</span>
-              <input type="text" id="mt-premio-voucher" placeholder="Ex: Desconto ou cortesia combinada" />
-            </label>
-            <div class="form-actions">
-              <button type="button" id="mt-btn-salvar-config-ag" class="btn btn-primary">Salvar Configurações</button>
-            </div>
-          </div>
-          <p class="muted-text" style="margin-top:10px;">
-            Dias abertos ativos: <strong id="mt-dias-abertos-texto"></strong> | Horários padrão: <strong>${esc(HORARIOS_PADRAO.join(", "))}</strong>
-          </p>
-        </div>
-
-        <div class="card">
-          <h3>Solicitações de Agendamento (Confirmar, Alterar ou Recusar)</h3>
-          <div id="mt-lista-agendamentos" class="table-wrap"></div>
-        </div>
-
-        <div id="mt-retorno-wa" class="card hidden"></div>
-      `
-    },
-    {
-      view: "portfolio",
-      label: "Portfólio Divulgação",
-      titulo: "Portfólio para Divulgação",
-      html: `
-        <div class="card">
-          <h3>Apresentação Pública da Empresa</h3>
-          <div class="form-grid">
-            <label class="field">
-              <span>Resumo do Portfólio</span>
-              <input type="text" id="mt-port-desc" placeholder="Descrição breve para divulgar" />
-            </label>
-            <div class="form-actions">
-              <button type="button" id="mt-btn-salvar-port-desc" class="btn btn-primary">Salvar Descrição</button>
-            </div>
-          </div>
-          <p class="muted-text" style="margin-top:10px;">
-            Link base: <strong id="mt-link-divulgacao-atual"></strong>
-          </p>
-        </div>
-
-        <form id="mt-form-portfolio-item" class="card form-grid">
-          <label class="field">
-            <span>Título do Destaque / Serviço</span>
-            <input type="text" id="mt-port-item-titulo" required placeholder="Ex: Atendimento & Orçamento" />
-          </label>
-          <label class="field">
-            <span>Detalhes para o Cliente</span>
-            <input type="text" id="mt-port-item-resumo" required placeholder="Ex: Agendamento rápido e atendimento direto" />
-          </label>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Adicionar ao Portfólio</button>
-          </div>
-        </form>
-
-        <div id="mt-lista-portfolio" class="card table-wrap"></div>
-      `
-    },
-    {
-      view: "galeria-redes",
-      label: "Galeria Redes Sociais",
-      titulo: "Galeria de Imagens para Redes Sociais",
-      html: `
-        <form id="mt-form-galeria" class="card form-grid">
-          <label class="field">
-            <span>Título da Arte / Post</span>
-            <input type="text" id="mt-gal-titulo" required placeholder="Ex: Agende seu horário" />
-          </label>
-          <label class="field">
-            <span>URL da Imagem (opcional)</span>
-            <input type="url" id="mt-gal-url" placeholder="https://..." />
-          </label>
-          <label class="field">
-            <span>Legenda Pronta para Copiar</span>
-            <input type="text" id="mt-gal-legenda" required placeholder="Texto para divulgar nas redes sociais" />
-          </label>
-          <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Adicionar à Galeria</button>
-          </div>
-        </form>
-
-        <div id="mt-grid-galeria" class="plans-grid"></div>
-      `
+  if (!isAdm) {
+    if (panelDash) panelDash.classList.add("hidden");
+    if (slotView) {
+      slotView.innerHTML = `<p class="muted-text">Acesso restrito ao ADM Geral.</p>`;
     }
-  ];
+    return;
+  }
 
-  for (const item of extras) {
-    if (!navList.querySelector(`[data-view="${item.view}"]`)) {
-      const li = document.createElement("li");
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "nav-item";
-      btn.dataset.view = item.view;
-      btn.textContent = item.label;
-      btn.addEventListener("click", () => alternarView(item.view));
-      li.appendChild(btn);
-      navList.appendChild(li);
+  if (panelDash) {
+    panelDash.classList.remove("hidden");
+  }
+
+  if (slotView && panelDash && !slotView.contains(panelDash)) {
+    slotView.innerHTML = "";
+    slotView.appendChild(panelDash);
+  }
+
+  if (operadorBadgeEl) {
+    operadorBadgeEl.textContent = "ADM Geral";
+  }
+
+  carregarClientesAdmGeral();
+}
+
+async function carregarClientesAdmGeral() {
+  if (!ehAdmGeral(currentUser)) return;
+
+  const statusEl = document.getElementById("mt-adm-status-msg");
+  if (statusEl) {
+    statusEl.textContent = "Carregando clientes cadastrados...";
+  }
+
+  try {
+    const snap = await getDocs(collection(db, ROOT_COLLECTION));
+    cacheEmpresasAdm = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    atualizarKpisAdmGeral();
+    renderTabelaAdmGeral();
+    if (statusEl) statusEl.textContent = "";
+  } catch (err) {
+    if (statusEl) {
+      statusEl.textContent =
+        "Não foi possível carregar todos os clientes. Verifique as regras do Firestore para o e-mail do ADM Geral.";
     }
+    console.error("Erro ADM Geral:", err);
+  }
+}
 
-    if (!document.getElementById(`view-${item.view}`)) {
-      const sec = document.createElement("section");
-      sec.id = `view-${item.view}`;
-      sec.className = "view-panel";
-      sec.innerHTML = `
-        <div class="section-header">
-          <h2>${esc(item.titulo)}</h2>
-        </div>
-        ${item.html}
-      `;
-      mainContent.appendChild(sec);
+function atualizarKpisAdmGeral() {
+  const total = cacheEmpresasAdm.length;
+  const suspensos = cacheEmpresasAdm.filter(
+    (c) => c.ativo === false || c.status === "suspenso"
+  ).length;
+  const ativos = total - suspensos;
+
+  const elTotal = document.getElementById("mt-adm-kpi-total");
+  const elAtivos = document.getElementById("mt-adm-kpi-ativos");
+  const elSuspensos = document.getElementById("mt-adm-kpi-suspensos");
+
+  if (elTotal) elTotal.textContent = String(total);
+  if (elAtivos) elAtivos.textContent = String(ativos);
+  if (elSuspensos) elSuspensos.textContent = String(suspensos);
+}
+
+function renderTabelaAdmGeral() {
+  const container = document.getElementById("mt-adm-lista-clientes");
+  if (!container) return;
+
+  const termo = filtroBuscaAdm.trim().toLowerCase();
+  const lista = cacheEmpresasAdm.filter((cli) => {
+    if (!termo) return true;
+    const nome = String(cli.nomeEmpresa || cli.nome || "").toLowerCase();
+    const email = String(cli.email || "").toLowerCase();
+    const id = String(cli.id || "").toLowerCase();
+    return nome.includes(termo) || email.includes(termo) || id.includes(termo);
+  });
+
+  if (!lista.length) {
+    container.innerHTML = `<p class="muted-text">Nenhum cliente cadastrado encontrado.</p>`;
+    return;
+  }
+
+  container.innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th>Empresa / Cliente</th>
+          <th>E-mail</th>
+          <th>Plano</th>
+          <th>Status</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${lista
+          .map((cli) => {
+            const suspenso = cli.ativo === false || cli.status === "suspenso";
+            const nomeCli = cli.nomeEmpresa || cli.nome || "Empresa sem nome";
+            const planoCli = String(cli.planoId || cli.plano || "standard").toLowerCase();
+
+            return `
+              <tr>
+                <td>
+                  <strong>${esc(nomeCli)}</strong><br />
+                  <small class="muted-text">ID: ${esc(cli.id)}</small>
+                </td>
+                <td>${esc(cli.email || "-")}</td>
+                <td>
+                  <select data-adm-plano-id="${esc(cli.id)}">
+                    <option value="basic" ${planoCli === "basic" ? "selected" : ""}>Basic (R$ 39,90)</option>
+                    <option value="standard" ${planoCli === "standard" ? "selected" : ""}>Standard (R$ 59,90)</option>
+                    <option value="advanced" ${planoCli === "advanced" ? "selected" : ""}>Advanced (R$ 89,90)</option>
+                    <option value="premium" ${planoCli === "premium" ? "selected" : ""}>Premium (R$ 129,90)</option>
+                  </select>
+                </td>
+                <td><strong>${suspenso ? "Suspenso" : "Ativo"}</strong></td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    data-adm-toggle-status="${esc(cli.id)}"
+                    data-ativar="${suspenso ? "true" : "false"}"
+                  >
+                    ${suspenso ? "Liberar" : "Suspender"}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    data-adm-excluir-id="${esc(cli.id)}"
+                    data-adm-excluir-nome="${esc(nomeCli)}"
+                  >
+                    Excluir
+                  </button>
+                </td>
+              </tr>
+            `;
+          })
+          .join("")}
+      </tbody>
+    </table>
+  `;
+}
+
+// --- COLEÇÕES E DADOS DA EMPRESA ---
+
+async function listarSubcolecao(empresaId, nomeSub) {
+  const localDb = carregarBancoLocal(empresaId);
+  try {
+    const snap = await getDocs(collection(db, ROOT_COLLECTION, empresaId, nomeSub));
+    const itens = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (itens.length > 0) {
+      localDb[nomeSub] = itens;
+      salvarBancoLocal(empresaId, localDb);
+      return itens;
+    }
+    return localDb[nomeSub] || [];
+  } catch (_) {
+    return localDb[nomeSub] || [];
+  }
+}
+
+async function adicionarSubcolecao(empresaId, nomeSub, payload) {
+  const localDb = carregarBancoLocal(empresaId);
+  const novoLocal = { id: `${nomeSub}_${Date.now()}`, ...payload };
+  localDb[nomeSub] = [novoLocal, ...(localDb[nomeSub] || [])];
+  salvarBancoLocal(empresaId, localDb);
+
+  try {
+    const ref = await addDoc(collection(db, ROOT_COLLECTION, empresaId, nomeSub), payload);
+    return ref.id;
+  } catch (_) {
+    return novoLocal.id;
+  }
+}
+
+async function atualizarCliente(clienteId, dados) {
+  const localDb = carregarBancoLocal(activeEmpresaId);
+  localDb.clientes = (localDb.clientes || []).map((c) =>
+    c.id === clienteId ? { ...c, ...dados } : c
+  );
+  salvarBancoLocal(activeEmpresaId, localDb);
+
+  await updateDoc(
+    doc(db, ROOT_COLLECTION, activeEmpresaId, "clientes", clienteId),
+    dados
+  ).catch(() => {});
+}
+
+async function excluirCliente(clienteId) {
+  const localDb = carregarBancoLocal(activeEmpresaId);
+  localDb.clientes = (localDb.clientes || []).filter((c) => c.id !== clienteId);
+  salvarBancoLocal(activeEmpresaId, localDb);
+
+  await deleteDoc(
+    doc(db, ROOT_COLLECTION, activeEmpresaId, "clientes", clienteId)
+  ).catch(() => {});
+}
+
+async function atualizarAgendamento(agId, dados) {
+  const localDb = carregarBancoLocal(activeEmpresaId);
+  localDb.agendamentos = (localDb.agendamentos || []).map((a) =>
+    a.id === agId ? { ...a, ...dados } : a
+  );
+  salvarBancoLocal(activeEmpresaId, localDb);
+
+  await updateDoc(
+    doc(db, ROOT_COLLECTION, activeEmpresaId, "agendamentos", agId),
+    dados
+  ).catch(() => {});
+}
+
+async function carregarDadosEmpresa(empresaId, user) {
+  let dados = {
+    nomeEmpresa: obterNomeEmpresaSalvo() || "Multitech",
+    email: user?.email || "Administrador Geral",
+    planoId: planoAtualId,
+    ativo: true,
+    status: "ativo"
+  };
+
+  try {
+    const snap = await getDoc(doc(db, ROOT_COLLECTION, empresaId));
+    if (snap.exists()) {
+      dados = { ...dados, ...snap.data() };
+    } else if (user) {
+      await setDoc(doc(db, ROOT_COLLECTION, empresaId), {
+        nomeEmpresa: dados.nomeEmpresa,
+        email: user.email || "",
+        planoId: dados.planoId,
+        ativo: true,
+        status: "ativo",
+        criadoEm: new Date().toISOString()
+      });
+    }
+  } catch (_) {}
+
+  planoAtualId = dados.planoId || "standard";
+  aplicarNomeEmpresaNaTela(dados.nomeEmpresa);
+  if (empresaEmailEl) {
+    empresaEmailEl.textContent = user?.email || dados.email || "Administrador Geral";
+  }
+  atualizarBadgePlano();
+  renderPlanosCatalogo();
+  garantirBotaoEditarEmpresa();
+}
+
+function renderTabelasPrincipais() {
+  if (listaClientesEl) {
+    if (!cacheClientes.length) {
+      listaClientesEl.innerHTML = `<p class="muted-text">Nenhum cliente cadastrado ainda.</p>`;
+    } else {
+      listaClientesEl.innerHTML = `<table><thead><tr><th>Código</th><th>Cliente</th><th>Telefone</th><th>Observação</th><th>Indicações</th><th>Ações</th></tr></thead><tbody>${cacheClientes
+        .map((cli) => {
+          const cod = cli.codigoIndicacao || gerarCodigoCliente(cli.nome);
+          const concluidas = calcularIndicacoesConcluidasPorCliente({ ...cli, codigoIndicacao: cod });
+          return `<tr>
+            <td><strong>${esc(cod)}</strong></td>
+            <td><strong>${esc(cli.nome)}</strong>${cli.atendimentoConcluido ? " ✓" : ""}</td>
+            <td>${esc(cli.telefone || "-")}</td>
+            <td>${esc(cli.observacoes || "-")}</td>
+            <td>${concluidas}</td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" data-ver-qr-cliente="${esc(cli.id)}">QR / Link</button>
+              <button type="button" class="btn btn-outline btn-sm" data-concluir-cliente="${esc(cli.id)}">Concluir</button>
+              <button type="button" class="btn btn-outline btn-sm" data-excluir-cliente="${esc(cli.id)}">Excluir</button>
+            </td>
+          </tr>`;
+        })
+        .join("")}</tbody></table>`;
     }
   }
 
-  ajustarPlaceholderClienteNeutro();
-
-  if (modulosExtrasProntos) return;
-  modulosExtrasProntos = true;
-
-  document.getElementById("mt-btn-salvar-config-ag")?.addEventListener("click", () => {
-    const estado = carregarEstadoDivulgacao();
-    const waVal = document.getElementById("mt-wa-numero")?.value.trim();
-    const diaVal = document.getElementById("mt-ag-dia-aberto")?.value.trim();
-    const metaVal = Number(document.getElementById("mt-meta-indicacoes")?.value || 0);
-    const premioVal = document.getElementById("mt-premio-voucher")?.value.trim();
-
-    if (waVal !== undefined) estado.whatsappNumero = waVal;
-    if (diaVal && !estado.diasAbertos.includes(diaVal)) {
-      estado.diasAbertos.unshift(diaVal);
+  if (listaServicosEl) {
+    if (!cacheServicos.length) {
+      listaServicosEl.innerHTML = `<p class="muted-text">Nenhum serviço ou pedido registrado.</p>`;
+    } else {
+      listaServicosEl.innerHTML = `<table><thead><tr><th>Serviço / Pedido</th><th>Cliente</th><th>Valor</th><th>Status</th></tr></thead><tbody>${cacheServicos
+        .map(
+          (s) => `<tr>
+            <td><strong>${esc(s.titulo)}</strong></td>
+            <td>${esc(s.cliente || "-")}</td>
+            <td>${esc(formatarMoeda(s.valor))}</td>
+            <td>${esc(s.status || "Em andamento")}</td>
+          </tr>`
+        )
+        .join("")}</tbody></table>`;
     }
-    if (metaVal >= 1) estado.metaIndicacoes = metaVal;
-    if (premioVal) estado.premioVoucher = premioVal;
+  }
 
-    salvarEstadoDivulgacao(estado);
-    renderAgendamentosPainel();
-    renderSecoesDivulgacao();
-  });
+  let totalEntradas = 0;
+  let totalSaidas = 0;
+  for (const mov of cacheFinanceiro) {
+    const val = Number(mov.valor) || 0;
+    if (mov.tipo === "saida") totalSaidas += val;
+    else totalEntradas += val;
+  }
+  const saldo = totalEntradas - totalSaidas;
 
-  document.getElementById("mt-btn-salvar-port-desc")?.addEventListener("click", () => {
-    const estado = carregarEstadoDivulgacao();
-    estado.portfolioDescricao =
-      document.getElementById("mt-port-desc")?.value.trim() || estado.portfolioDescricao;
-    salvarEstadoDivulgacao(estado);
-    renderSecoesDivulgacao();
-  });
+  if (kpiClientesEl) kpiClientesEl.textContent = String(cacheClientes.length);
+  if (kpiServicosEl) kpiServicosEl.textContent = String(cacheServicos.length);
+  if (kpiReceitasEl) kpiReceitasEl.textContent = formatarMoeda(totalEntradas);
+  if (kpiSaldoEl) kpiSaldoEl.textContent = formatarMoeda(saldo);
 
-  document.getElementById("mt-form-portfolio-item")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const titulo = document.getElementById("mt-port-item-titulo")?.value.trim() || "";
-    const resumo = document.getElementById("mt-port-item-resumo")?.value.trim() || "";
-    if (!titulo || !resumo) return;
-    const estado = carregarEstadoDivulgacao();
-    estado.portfolioItens.push({ id: `p_${Date.now()}`, titulo, resumo });
-    salvarEstadoDivulgacao(estado);
-    e.target.reset();
-    renderSecoesDivulgacao();
-  });
+  renderGraficoFinanceiro(totalEntradas, totalSaidas);
 
-  document.getElementById("mt-form-galeria")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const titulo = document.getElementById("mt-gal-titulo")?.value.trim() || "";
-    const imagemUrl = document.getElementById("mt-gal-url")?.value.trim() || "";
-    const legenda = document.getElementById("mt-gal-legenda")?.value.trim() || "";
-    if (!titulo || !legenda) return;
-
-    const estado = carregarEstadoDivulgacao();
-    estado.galeriaItens.push({ id: `g_${Date.now()}`, titulo, imagemUrl, legenda });
-    salvarEstadoDivulgacao(estado);
-    e.target.reset();
-    renderSecoesDivulgacao();
-  });
-
-  document.addEventListener("click", async (e) => {
-    const btnQr = e.target.closest("[data-ver-qr-cliente]");
-    if (btnQr) {
-      const cli = cacheClientes.find((c) => c.id === btnQr.dataset.verQrCliente);
-      if (cli) renderCartaoQrCliente(cli);
-      return;
+  if (listaFinanceiroEl) {
+    if (!cacheFinanceiro.length) {
+      listaFinanceiroEl.innerHTML = `<p class="muted-text">Nenhum lançamento financeiro registrado.</p>`;
+    } else {
+      listaFinanceiroEl.innerHTML = `<table><thead><tr><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead><tbody>${cacheFinanceiro
+        .map(
+          (m) => `<tr>
+            <td><strong>${esc(m.descricao)}</strong></td>
+            <td>${m.tipo === "saida" ? "Saída" : "Entrada"}</td>
+            <td>${esc(formatarMoeda(m.valor))}</td>
+          </tr>`
+        )
+        .join("")}</tbody></table>`;
     }
+  }
 
-    const btnConcluirAt = e.target.closest("[data-concluir-cliente]");
-    if (btnConcluirAt) {
-      const id = btnConcluirAt.dataset.concluirCliente;
-      await atualizarCliente(id, { atendimentoConcluido: true });
-      await carregarTodosDados(activeEmpresaId);
-      return;
+  if (listaEquipesEl) {
+    if (!cacheEquipes.length) {
+      listaEquipesEl.innerHTML = `<p class="muted-text">Nenhuma equipe montada ainda.</p>`;
+    } else {
+      listaEquipesEl.innerHTML = `<table><thead><tr><th>Equipe</th><th>Líder</th><th>Integrantes</th><th>Turno</th></tr></thead><tbody>${cacheEquipes
+        .map(
+          (eq) => `<tr>
+            <td><strong>${esc(eq.nome)}</strong></td>
+            <td>${esc(eq.lider)}</td>
+            <td>${esc(eq.membros || "-")}</td>
+            <td>${esc(eq.turno || "-")}</td>
+          </tr>`
+        )
+        .join("")}</tbody></table>`;
     }
+  }
+}
 
-    const btnCopyLinkCli = e.target.closest("#mt-btn-copiar-link-cli");
-    if (btnCopyLinkCli) {
-      const link = btnCopyLinkCli.dataset.linkCli || "";
-      navigator.clipboard?.writeText(link).catch(() => {});
-      btnCopyLinkCli.textContent = "Link copiado";
-      setTimeout(() => { btnCopyLinkCli.textContent = "Copiar link"; }, 1500);
-      return;
-    }
+async function carregarTodosDados(empresaId) {
+  const [clientes, servicos, financeiro, equipes, agendamentos] = await Promise.all([
+    listarSubcolecao(empresaId, "clientes"),
+    listarSubcolecao(empresaId, "servicos"),
+    listarSubcolecao(empresaId, "financeiro"),
+    listarSubcolecao(empresaId, "equipes"),
+    listarSubcolecao(empresaId, "agendamentos")
+  ]);
 
-    const btnAgAcao = e.target.closest("[data-ag-acao][data-ag-id]");
-    if (btnAgAcao) {
-      const acao = btnAgAcao.dataset.agAcao;
-      const agId = btnAgAcao.dataset.agId;
-      const ag = cacheAgendamentos.find((x) => x.id === agId);
-      if (!ag) return;
+  cacheClientes = clientes;
+  cacheServicos = servicos;
+  cacheFinanceiro = financeiro;
+  cacheEquipes = equipes;
+  cacheAgendamentos = agendamentos;
 
-      let novoStatus = ag.status;
-      let novoHorario = ag.hora;
-      let msgTexto = "";
-
-      if (acao === "confirmar") {
-        novoStatus = "Confirmado";
-        msgTexto = `Olá ${ag.clienteNome}, seu agendamento em ${getNomeEmpresaAtual()} para ${ag.data} às ${ag.hora} foi CONFIRMADO.`;
-      } else if (acao === "alterar") {
-        const sugestao = window.prompt("Informe o novo dia/horário sugerido para o cliente:", `${ag.data} às ${ag.hora}`);
-        if (!sugestao) return;
-        novoStatus = "Alteração sugerida";
-        novoHorario = sugestao.trim();
-        msgTexto = `Olá ${ag.clienteNome}, sobre seu agendamento em ${getNomeEmpresaAtual()}, sugerimos ajustar para: ${novoHorario}. Podemos confirmar?`;
-      } else if (acao === "recusar") {
-        novoStatus = "Recusado";
-        msgTexto = `Olá ${ag.clienteNome}, o horário de ${ag.data} às ${ag.hora} em ${getNomeEmpresaAtual()} não está disponível. Vamos combinar outro horário?`;
-      }
-
-      await atualizarAgendamento(agId, { status: novoStatus, hora: novoHorario });
-      await carregarTodosDados(activeEmpresaId);
-
-      const foneCli = limparTelefoneWhatsApp(ag.clienteTelefone);
-      const waLink = foneCli
-        ? `https://wa.me/${foneCli}?text=${encodeURIComponent(msgTexto)}`
-        : `https://wa.me/?text=${encodeURIComponent(msgTexto)}`;
-
-      const retEl = document.getElementById("mt-retorno-wa");
-      if (retEl) {
-        retEl.classList.remove("hidden");
-        retEl.innerHTML = `
-          <h3>Mensagem de Retorno Pronta (${esc(novoStatus)})</h3>
-          <p class="muted-text" style="margin-bottom:10px;">${esc(msgTexto)}</p>
-          <a href="${esc(waLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-            Enviar Retorno no WhatsApp
-          </a>
-        `;
-      }
-      return;
-    }
-
-    const delPort = e.target.closest("[data-del-port]");
-    if (delPort) {
-      const estado = carregarEstadoDivulgacao();
-      estado.portfolioItens = estado.portfolioItens.filter((x) => x.id !== delPort.dataset.delPort);
-      salvarEstadoDivulgacao(estado);
-      renderSecoesDivulgacao();
-      return;
-    }
-
-    const delGal = e.target.closest("[data-del-gal]");
-    if (delGal) {
-      const estado = carregarEstadoDivulgacao();
-      estado.galeriaItens = estado.galeriaItens.filter((x) => x.id !== delGal.dataset.delGal);
-      salvarEstadoDivulgacao(estado);
-      renderSecoesDivulgacao();
-      return;
-    }
-
-    const copyBtn = e.target.closest("[data-copy-legenda]");
-    if (copyBtn) {
-      navigator.clipboard?.writeText(copyBtn.dataset.copyLegenda || "").catch(() => {});
-      copyBtn.textContent = "Legenda copiada";
-      setTimeout(() => { copyBtn.textContent = "Copiar legenda"; }, 1500);
-    }
-  });
+  renderTabelasPrincipais();
+  renderAgendamentosPainel();
+  renderSecoesDivulgacao();
 }
 
 function renderAgendamentosPainel() {
@@ -782,51 +893,37 @@ function renderSecoesDivulgacao() {
   }
 
   const linkEl = document.getElementById("mt-link-divulgacao-atual");
+  const urlBase = `${window.location.origin}${window.location.pathname}?modo=agendamento&empresaId=${encodeURIComponent(activeEmpresaId)}&empresaNome=${encodeURIComponent(empresa)}`;
   if (linkEl) {
-    linkEl.textContent = `${window.location.origin}${window.location.pathname}?modo=agendamento&empresaId=${encodeURIComponent(activeEmpresaId)}&empresaNome=${encodeURIComponent(empresa)}`;
+    linkEl.textContent = urlBase;
   }
 
-  const listaPortEl = document.getElementById("mt-lista-portfolio");
-  if (listaPortEl) {
-    listaPortEl.innerHTML = `
-      <p class="muted-text" style="margin-bottom:12px;">
-        <strong>${esc(empresa)}:</strong> ${esc(estado.portfolioDescricao)}
-      </p>
-      <table>
-        <thead><tr><th>Destaque / Serviço</th><th>Descrição</th><th>Ação</th></tr></thead>
-        <tbody>
-          ${estado.portfolioItens
-            .map(
-              (it) => `<tr>
-                <td><strong>${esc(it.titulo)}</strong></td>
-                <td>${esc(it.resumo)}</td>
-                <td><button type="button" class="btn btn-outline btn-sm" data-del-port="${esc(it.id)}">Excluir</button></td>
-              </tr>`
-            )
-            .join("")}
-        </tbody>
-      </table>
-    `;
+  const listaPort = document.getElementById("mt-lista-portfolio");
+  if (listaPort) {
+    listaPort.innerHTML = `<table><thead><tr><th>Destaque</th><th>Resumo</th><th>Ação</th></tr></thead><tbody>${estado.portfolioItens
+      .map(
+        (item) => `<tr>
+          <td><strong>${esc(item.titulo)}</strong></td>
+          <td>${esc(item.resumo)}</td>
+          <td><button type="button" class="btn btn-outline btn-sm" data-del-port="${esc(item.id)}">Remover</button></td>
+        </tr>`
+      )
+      .join("")}</tbody></table>`;
   }
 
-  const gridGalEl = document.getElementById("mt-grid-galeria");
-  if (gridGalEl) {
-    gridGalEl.innerHTML = estado.galeriaItens
-      .map((card) => {
-        const preview = card.imagemUrl
-          ? `<img src="${esc(card.imagemUrl)}" alt="${esc(card.titulo)}" style="width:100%;height:140px;object-fit:cover;border-radius:10px;margin-bottom:10px;border:1px solid var(--borda);" />`
-          : `<div style="width:100%;height:120px;border-radius:10px;margin-bottom:10px;background:var(--azul-fundo);border:1px solid var(--borda);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--azul-texto);padding:10px;text-align:center;">${esc(empresa)} — ${esc(card.titulo)}</div>`;
-
+  const gridGal = document.getElementById("mt-grid-galeria");
+  if (gridGal) {
+    gridGal.innerHTML = estado.galeriaItens
+      .map((g) => {
+        const qr = urlQrCode(urlBase);
         return `
-          <article class="plan-card">
-            <div>
-              ${preview}
-              <h3>${esc(card.titulo)}</h3>
-              <p class="muted-text">${esc(card.legenda)}</p>
-            </div>
+          <article class="card">
+            ${g.imagemUrl ? `<img src="${esc(g.imagemUrl)}" alt="${esc(g.titulo)}" style="width:100%;max-height:150px;object-fit:cover;border-radius:10px;margin-bottom:10px;" />` : `<img src="${esc(qr)}" alt="QR Code" width="130" height="130" style="border-radius:10px;margin-bottom:10px;border:1px solid var(--borda);padding:4px;background:#fff;" />`}
+            <h3>${esc(g.titulo)}</h3>
+            <p class="muted-text" style="margin:6px 0 12px;">${esc(g.legenda)}</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" data-copy-legenda="${esc(card.legenda)}">Copiar legenda</button>
-              <button type="button" class="btn btn-outline btn-sm" data-del-gal="${esc(card.id)}">Excluir</button>
+              <button type="button" class="btn btn-primary btn-sm" data-copy-legenda="${esc(g.legenda)}">Copiar legenda</button>
+              <button type="button" class="btn btn-outline btn-sm" data-del-gal="${esc(g.id)}">Excluir</button>
             </div>
           </article>
         `;
@@ -835,80 +932,71 @@ function renderSecoesDivulgacao() {
   }
 }
 
-async function renderModoAgendamentoCliente(params) {
-  const empId = params.get("empresaId") || DEMO_EMPRESA_ID;
-  const empNome = params.get("empresaNome") || getNomeEmpresaAtual();
-  const indicadoPor = (params.get("ref") || params.get("indicadoPor") || "").trim();
-  const cliParam = params.get("cliente") || "";
-  const foneParam = params.get("fone") || "";
+function renderModoAgendamentoPublico(params) {
+  authScreenEl?.classList.add("hidden");
+  appShellEl?.classList.remove("hidden");
+  if (sidebarEl) sidebarEl.style.display = "none";
 
+  const empresaId = params.get("empresaId") || DEMO_EMPRESA_ID;
+  const empresaNome = params.get("empresaNome") || getNomeEmpresaAtual();
+  const indicadoPor = params.get("indicadoPor") || params.get("ref") || "";
   const estado = carregarEstadoDivulgacao();
-  const banco = carregarBancoLocal(empId);
-  let ags = banco.agendamentos;
-  try {
-    const snap = await getDocs(collection(db, ROOT_COLLECTION, empId, "agendamentos"));
-    if (!snap.empty) ags = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch (_) {}
 
-  document.body.innerHTML = `
-    <div class="auth-wrapper">
-      <div class="auth-card" style="max-width:560px;">
-        <div class="brand-header">
-          <div class="logo-mt">MT</div>
-          <div>
-            <h1>${esc(empNome)}</h1>
-            <p class="muted-text">Agenda aberta — escolha dia e horário disponível</p>
-          </div>
-        </div>
-        ${indicadoPor ? `<p class="muted-text" style="margin-bottom:12px;">Indicação registrada: <strong>${esc(indicadoPor)}</strong></p>` : ""}
+  if (empresaNomeEl) empresaNomeEl.textContent = empresaNome;
+  if (empresaEmailEl) empresaEmailEl.textContent = "Agendamento Online";
+  if (planoBadgeEl) planoBadgeEl.classList.add("hidden");
+  if (operadorBadgeEl) operadorBadgeEl.classList.add("hidden");
+  if (btnSairEl) btnSairEl.classList.add("hidden");
 
-        <form id="mt-form-cliente-publico" class="stack-form">
-          <label class="field">
-            <span>Seu Nome</span>
-            <input type="text" id="pub-cli-nome" value="${esc(cliParam)}" required placeholder="Seu nome completo" />
-          </label>
-          <label class="field">
-            <span>Seu WhatsApp com DDD</span>
-            <input type="tel" id="pub-cli-fone" value="${esc(foneParam)}" required placeholder="13999999999" />
-          </label>
-          <label class="field">
-            <span>Dia Disponível</span>
-            <select id="pub-cli-dia">
-              ${estado.diasAbertos.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("")}
-            </select>
-          </label>
-          <label class="field">
-            <span>Horário Disponível</span>
-            <select id="pub-cli-hora">
-              ${estado.horariosAbertos.map((h) => `<option value="${esc(h)}">${esc(h)}</option>`).join("")}
-            </select>
-          </label>
-          <button type="submit" class="btn btn-primary btn-full">Solicitar Horário</button>
-        </form>
-        <p id="pub-cli-msg" class="muted-text" style="margin-top:12px;"></p>
+  const mainContent = document.querySelector(".main-content");
+  if (!mainContent) return;
+
+  mainContent.innerHTML = `
+    <section class="view-panel active">
+      <div class="section-header">
+        <h2>Agendar Atendimento — ${esc(empresaNome)}</h2>
       </div>
-    </div>
+      <div class="card">
+        <p class="muted-text">${esc(estado.portfolioDescricao)}</p>
+        ${indicadoPor ? `<p class="muted-text" style="margin-top:6px;">Indicação: <strong>${esc(indicadoPor)}</strong></p>` : ""}
+      </div>
+      <form id="mt-form-agendamento-cliente" class="card form-grid">
+        <label class="field">
+          <span>Seu Nome</span>
+          <input type="text" id="mt-ag-cli-nome" required placeholder="Seu nome completo" />
+        </label>
+        <label class="field">
+          <span>Seu WhatsApp</span>
+          <input type="tel" id="mt-ag-cli-fone" required placeholder="(13) 99999-9999" />
+        </label>
+        <label class="field">
+          <span>Dia Disponível</span>
+          <select id="mt-ag-cli-dia">
+            ${estado.diasAbertos.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("")}
+          </select>
+        </label>
+        <label class="field">
+          <span>Horário Disponível</span>
+          <select id="mt-ag-cli-hora">
+            ${estado.horariosAbertos.map((h) => `<option value="${esc(h)}">${esc(h)}</option>`).join("")}
+          </select>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Solicitar Agendamento</button>
+        </div>
+      </form>
+      <div id="mt-ag-confirmacao-cliente" class="card hidden"></div>
+    </section>
   `;
 
-  document.getElementById("mt-form-cliente-publico")?.addEventListener("submit", async (e) => {
+  document.getElementById("mt-form-agendamento-cliente")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const clienteNome = document.getElementById("pub-cli-nome")?.value.trim() || "";
-    const clienteTelefone = document.getElementById("pub-cli-fone")?.value.trim() || "";
-    const data = document.getElementById("pub-cli-dia")?.value || "";
-    const hora = document.getElementById("pub-cli-hora")?.value || "";
-    if (!clienteNome || !data || !hora) return;
+    const clienteNome = document.getElementById("mt-ag-cli-nome")?.value.trim() || "";
+    const clienteTelefone = document.getElementById("mt-ag-cli-fone")?.value.trim() || "";
+    const data = document.getElementById("mt-ag-cli-dia")?.value || estado.diasAbertos[0];
+    const hora = document.getElementById("mt-ag-cli-hora")?.value || estado.horariosAbertos[0];
 
-    const ocupado = ags.some(
-      (a) => a.data === data && a.hora === hora && a.status !== "Recusado"
-    );
-    if (ocupado) {
-      const msgEl = document.getElementById("pub-cli-msg");
-      if (msgEl) msgEl.textContent = "Esse horário já foi reservado. Escolha outro horário disponível.";
-      return;
-    }
-
-    const novoAg = {
-      id: `ag_${Date.now()}`,
+    await adicionarSubcolecao(empresaId, "agendamentos", {
       clienteNome,
       clienteTelefone,
       data,
@@ -916,450 +1004,134 @@ async function renderModoAgendamentoCliente(params) {
       indicadoPorCodigo: indicadoPor,
       status: "Pendente",
       criadoEm: new Date().toISOString()
-    };
+    });
 
-    const atualBanco = carregarBancoLocal(empId);
-    atualBanco.agendamentos.push(novoAg);
-    if (indicadoPor && !atualBanco.clientes.some((c) => c.nome.toLowerCase() === clienteNome.toLowerCase())) {
-      atualBanco.clientes.push({
-        id: `cli_${Date.now()}`,
+    if (indicadoPor) {
+      await adicionarSubcolecao(empresaId, "clientes", {
         nome: clienteNome,
         telefone: clienteTelefone,
-        obs: `Indicado por ${indicadoPor}`,
+        observacoes: `Agendado via indicação ${indicadoPor}`,
         codigoIndicacao: gerarCodigoCliente(clienteNome),
         indicadoPorCodigo: indicadoPor,
         atendimentoConcluido: false
       });
     }
-    salvarBancoLocal(empId, atualBanco);
 
-    await addDoc(collection(db, ROOT_COLLECTION, empId, "agendamentos"), novoAg).catch(() => {});
+    const msgBox = document.getElementById("mt-ag-confirmacao-cliente");
+    const waEmpresa = limparTelefoneWhatsApp(estado.whatsappNumero);
+    const textoWa = `Olá ${empresaNome}, solicitei agendamento em nome de ${clienteNome} (${clienteTelefone}) para ${data} às ${hora}${indicadoPor ? ` (Ref: ${indicadoPor})` : ""}.`;
+    const linkWa = waEmpresa
+      ? `https://wa.me/${waEmpresa}?text=${encodeURIComponent(textoWa)}`
+      : `https://wa.me/?text=${encodeURIComponent(textoWa)}`;
 
-    const foneEmp = limparTelefoneWhatsApp(estado.whatsappNumero);
-    const textoEmp = `Olá ${empNome}, ${clienteNome} solicitou horário para ${data} às ${hora}${indicadoPor ? ` (ref: ${indicadoPor})` : ""}.`;
-    const waUrl = foneEmp
-      ? `https://wa.me/${foneEmp}?text=${encodeURIComponent(textoEmp)}`
-      : `https://wa.me/?text=${encodeURIComponent(textoEmp)}`;
-
-    const msgEl = document.getElementById("pub-cli-msg");
-    if (msgEl) {
-      msgEl.innerHTML = `Solicitação enviada como <strong>Pendente</strong>. <a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer">Avisar no WhatsApp</a>`;
+    if (msgBox) {
+      msgBox.classList.remove("hidden");
+      msgBox.innerHTML = `
+        <h3>Solicitação Enviada!</h3>
+        <p class="muted-text" style="margin-bottom:10px;">Seu horário ficou como <strong>Pendente</strong> até a confirmação da empresa.</p>
+        <a href="${esc(linkWa)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Avisar no WhatsApp</a>
+      `;
     }
+    e.target.reset();
   });
 }
 
-function abrirPainelDireto(empresaId, nomeEmpresa, emailEmpresa, planoId) {
-  activeEmpresaId = empresaId || DEMO_EMPRESA_ID;
-  planoAtualId = planoId || "standard";
+function configurarEventosPrincipais() {
+  if (eventosPrincipaisProntos) return;
+  eventosPrincipaisProntos = true;
 
-  authScreenEl?.classList.add("hidden");
-  appShellEl?.classList.remove("hidden");
+  tabLoginEl?.addEventListener("click", () => alternarAbaAuth("login"));
+  tabRegisterEl?.addEventListener("click", () => alternarAbaAuth("register"));
 
-  aplicarNomeEmpresaNaTela(nomeEmpresa || "Multitech");
-  garantirBotaoEditarEmpresa();
-  garantirModulosExtras();
-  renderSecoesDivulgacao();
-
-  if (empresaEmailEl) empresaEmailEl.textContent = emailEmpresa || "Administrador Geral";
-  if (operadorBadgeEl) operadorBadgeEl.textContent = "Administrador Geral";
-
-  renderPlanos();
-  carregarTodosDados(activeEmpresaId).catch(() => {});
-}
-
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  btnInstalarEl?.classList.remove("hidden");
-});
-
-btnInstalarEl?.addEventListener("click", async () => {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;
-  deferredInstallPrompt = null;
-  btnInstalarEl.classList.add("hidden");
-});
-
-tabLoginEl?.addEventListener("click", () => alternarAbaAuth("login"));
-tabRegisterEl?.addEventListener("click", () => alternarAbaAuth("register"));
-btnMenuEl?.addEventListener("click", () => sidebarEl?.classList.toggle("open"));
-
-document.querySelectorAll(".nav-item").forEach((btn) => {
-  btn.addEventListener("click", () => alternarView(btn.dataset.view));
-});
-
-formLoginEl?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (authErroEl) authErroEl.textContent = "";
-  const email = document.getElementById("mt-login-email")?.value.trim() || "";
-  const senha = document.getElementById("mt-login-senha")?.value || "";
-  try {
-    await signInWithEmailAndPassword(auth, email, senha);
-  } catch (_) {
-    abrirPainelDireto(DEMO_EMPRESA_ID, "Multitech", email || "Administrador Geral", planoAtualId);
-  }
-});
-
-formRegisterEl?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (authErroEl) authErroEl.textContent = "";
-  const nomeEmpresa = document.getElementById("mt-reg-empresa")?.value.trim() || "Multitech";
-  const email = document.getElementById("mt-reg-email")?.value.trim() || "";
-  const senha = document.getElementById("mt-reg-senha")?.value || "";
-  try {
-    const cred = await createUserWithEmailAndPassword(auth, email, senha);
-    await setDoc(
-      doc(db, ROOT_COLLECTION, cred.user.uid),
-      { nomeEmpresa, email, planoId: "standard", atualizadoEm: new Date().toISOString() },
-      { merge: true }
-    ).catch(() => {});
-  } catch (_) {
-    abrirPainelDireto(DEMO_EMPRESA_ID, nomeEmpresa, email, planoAtualId);
-  }
-});
-
-btnSairEl?.addEventListener("click", async () => {
-  try {
-    await signOut(auth);
-  } catch (_) {}
-  appShellEl?.classList.add("hidden");
-  authScreenEl?.classList.remove("hidden");
-});
-
-btnAtualizarEl?.addEventListener("click", async () => {
-  await carregarTodosDados(activeEmpresaId);
-});
-
-function renderPlanos() {
-  if (!gridPlanosEl) return;
-  const planoAtivo = PLANOS_CATALOGO.find((p) => p.id === planoAtualId) || PLANOS_CATALOGO[1];
-  if (planoBadgeEl) {
-    planoBadgeEl.textContent = `Plano: ${planoAtivo.nome}`;
-  }
-
-  gridPlanosEl.innerHTML = PLANOS_CATALOGO.map((plano) => {
-    const isAtual = plano.id === planoAtualId;
-    return `
-      <article class="plan-card ${isAtual ? "active-plan" : ""}">
-        <div>
-          <h3>${esc(plano.nome)}</h3>
-          <div class="plan-price">${esc(plano.preco)}</div>
-          <p class="muted-text">${esc(plano.descricao)}</p>
-          <ul class="plan-features">
-            <li>Até ${esc(plano.limiteOperadores)} membros / operadores</li>
-            <li>Clientes, agenda aberta, QR Code e vouchers</li>
-            <li>Gráfico financeiro, equipes e atalho PWA</li>
-          </ul>
-        </div>
-        <button
-          type="button"
-          class="btn ${isAtual ? "btn-outline" : "btn-primary"} btn-full"
-          data-selecionar-plano="${esc(plano.id)}"
-        >
-          ${isAtual ? "Plano Ativo" : "Ativar Este Plano"}
-        </button>
-      </article>
-    `;
-  }).join("");
-}
-
-gridPlanosEl?.addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-selecionar-plano]");
-  if (!btn) return;
-  planoAtualId = btn.dataset.selecionarPlano;
-  renderPlanos();
-  if (currentUser) {
-    await setDoc(
-      doc(db, ROOT_COLLECTION, currentUser.uid),
-      { planoId: planoAtualId, atualizadoEm: new Date().toISOString() },
-      { merge: true }
-    ).catch(() => {});
-  }
-});
-
-async function listarSubcolecao(empresaId, sub) {
-  const local = carregarBancoLocal(empresaId)[sub] || [];
-  try {
-    const snap = await getDocs(collection(db, ROOT_COLLECTION, empresaId, sub));
-    if (snap.empty) return local;
-    const remotos = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    const mapa = new Map();
-    for (const item of [...local, ...remotos]) {
-      mapa.set(item.id, item);
-    }
-    return Array.from(mapa.values());
-  } catch (_) {
-    return local;
-  }
-}
-
-async function salvarItemSubcolecao(sub, payload) {
-  const idGerado = payload.id || `${sub}_${Date.now()}`;
-  const registro = { ...payload, id: idGerado };
-  const banco = carregarBancoLocal(activeEmpresaId);
-  banco[sub] = banco[sub] || [];
-  banco[sub].push(registro);
-  salvarBancoLocal(activeEmpresaId, banco);
-  await setDoc(doc(db, ROOT_COLLECTION, activeEmpresaId, sub, idGerado), registro).catch(() => {});
-}
-
-async function atualizarCliente(id, patch) {
-  const banco = carregarBancoLocal(activeEmpresaId);
-  banco.clientes = (banco.clientes || []).map((c) => (c.id === id ? { ...c, ...patch } : c));
-  salvarBancoLocal(activeEmpresaId, banco);
-  await updateDoc(doc(db, ROOT_COLLECTION, activeEmpresaId, "clientes", id), patch).catch(() => {});
-}
-
-async function atualizarAgendamento(id, patch) {
-  const banco = carregarBancoLocal(activeEmpresaId);
-  banco.agendamentos = (banco.agendamentos || []).map((a) => (a.id === id ? { ...a, ...patch } : a));
-  salvarBancoLocal(activeEmpresaId, banco);
-  await updateDoc(doc(db, ROOT_COLLECTION, activeEmpresaId, "agendamentos", id), patch).catch(() => {});
-}
-
-function renderClientes(itens) {
-  if (!listaClientesEl) return;
-  if (!itens.length) {
-    listaClientesEl.innerHTML = `<p class="muted-text">Nenhum cliente cadastrado ainda.</p>`;
-    return;
-  }
-
-  const estado = carregarEstadoDivulgacao();
-  const meta = estado.metaIndicacoes;
-
-  listaClientesEl.innerHTML = `<table><thead><tr><th>Cliente</th><th>Telefone</th><th>Atendimento</th><th>Indicações / Voucher</th><th>Ações</th></tr></thead><tbody>${itens
-    .map((item) => {
-      const concluidas = calcularIndicacoesConcluidasPorCliente(item);
-      const vouchers = Math.floor(concluidas / meta);
-      const statusAt = item.atendimentoConcluido ? "Concluído" : "Em aberto";
-      return `<tr>
-        <td><strong>${esc(item.nome)}</strong><br><span class="muted-text">${esc(item.obs || "")}</span></td>
-        <td>${esc(item.telefone || "-")}</td>
-        <td>${esc(statusAt)}</td>
-        <td><strong>${concluidas}/${meta}</strong> concl. (${vouchers} voucher)</td>
-        <td style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" data-ver-qr-cliente="${esc(item.id)}">Link &amp; QR</button>
-          ${!item.atendimentoConcluido ? `<button type="button" class="btn btn-outline btn-sm" data-concluir-cliente="${esc(item.id)}">Concluir atendimento</button>` : ""}
-          <button type="button" class="btn btn-outline btn-sm" data-del-col="clientes" data-del-id="${esc(item.id)}">Excluir</button>
-        </td>
-      </tr>`;
-    })
-    .join("")}</tbody></table>`;
-}
-
-function renderServicos(itens) {
-  if (!listaServicosEl) return;
-  if (!itens.length) {
-    listaServicosEl.innerHTML = `<p class="muted-text">Nenhum serviço ou pedido registrado.</p>`;
-    return;
-  }
-  listaServicosEl.innerHTML = `<table><thead><tr><th>Serviço</th><th>Cliente</th><th>Valor</th><th>Status</th><th>Ação</th></tr></thead><tbody>${itens
-    .map(
-      (item) => `<tr>
-        <td>${esc(item.titulo)}</td>
-        <td>${esc(item.cliente)}</td>
-        <td>${formatarMoeda(item.valor)}</td>
-        <td>${esc(item.status)}</td>
-        <td><button type="button" class="btn btn-outline btn-sm" data-del-col="servicos" data-del-id="${esc(item.id)}">Excluir</button></td>
-      </tr>`
-    )
-    .join("")}</tbody></table>`;
-}
-
-function renderFinanceiro(itens) {
-  if (!listaFinanceiroEl) return;
-  if (!itens.length) {
-    listaFinanceiroEl.innerHTML = `<p class="muted-text">Nenhum lançamento financeiro registrado.</p>`;
-    return;
-  }
-  listaFinanceiroEl.innerHTML = `<table><thead><tr><th>Descrição</th><th>Tipo</th><th>Valor</th><th>Ação</th></tr></thead><tbody>${itens
-    .map(
-      (item) => `<tr>
-        <td>${esc(item.descricao)}</td>
-        <td>${item.tipo === "saida" ? "Saída" : "Entrada"}</td>
-        <td>${formatarMoeda(item.valor)}</td>
-        <td><button type="button" class="btn btn-outline btn-sm" data-del-col="financeiro" data-del-id="${esc(item.id)}">Excluir</button></td>
-      </tr>`
-    )
-    .join("")}</tbody></table>`;
-}
-
-function renderEquipes(itens) {
-  if (!listaEquipesEl) return;
-  if (!itens.length) {
-    listaEquipesEl.innerHTML = `<p class="muted-text">Nenhuma equipe montada ainda.</p>`;
-    return;
-  }
-  listaEquipesEl.innerHTML = `<table><thead><tr><th>Equipe</th><th>Responsável</th><th>Membros</th><th>Turno / Alocação</th><th>Ação</th></tr></thead><tbody>${itens
-    .map(
-      (item) => `<tr>
-        <td>${esc(item.nome)}</td>
-        <td>${esc(item.lider)}</td>
-        <td>${esc(item.membros)}</td>
-        <td>${esc(item.turno)}</td>
-        <td><button type="button" class="btn btn-outline btn-sm" data-del-col="equipes" data-del-id="${esc(item.id)}">Excluir</button></td>
-      </tr>`
-    )
-    .join("")}</tbody></table>`;
-}
-
-async function carregarTodosDados(empresaId) {
-  const [clientes, servicos, financeiro, equipes, agendamentos] = await Promise.all([
-    listarSubcolecao(empresaId, "clientes"),
-    listarSubcolecao(empresaId, "servicos"),
-    listarSubcolecao(empresaId, "financeiro"),
-    listarSubcolecao(empresaId, "equipes"),
-    listarSubcolecao(empresaId, "agendamentos")
-  ]);
-
-  cacheClientes = clientes.map((c) => ({
-    ...c,
-    codigoIndicacao: c.codigoIndicacao || gerarCodigoCliente(c.nome),
-    atendimentoConcluido: Boolean(c.atendimentoConcluido)
-  }));
-  cacheServicos = servicos;
-  cacheFinanceiro = financeiro;
-  cacheEquipes = equipes;
-  cacheAgendamentos = agendamentos;
-
-  const receitas = financeiro
-    .filter((i) => i.tipo !== "saida")
-    .reduce((acc, i) => acc + (Number(i.valor) || 0), 0);
-
-  const saidas = financeiro
-    .filter((i) => i.tipo === "saida")
-    .reduce((acc, i) => acc + (Number(i.valor) || 0), 0);
-
-  if (kpiClientesEl) kpiClientesEl.textContent = String(cacheClientes.length);
-  if (kpiServicosEl) kpiServicosEl.textContent = String(servicos.length);
-  if (kpiReceitasEl) kpiReceitasEl.textContent = formatarMoeda(receitas);
-  if (kpiSaldoEl) kpiSaldoEl.textContent = formatarMoeda(receitas - saidas);
-
-  renderGraficoFinanceiro(receitas, saidas);
-  renderClientes(cacheClientes);
-  renderServicos(servicos);
-  renderFinanceiro(financeiro);
-  renderEquipes(equipes);
-  renderAgendamentosPainel();
-}
-
-formClienteEl?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const nome = document.getElementById("mt-cli-nome")?.value.trim() || "";
-  const telefone = document.getElementById("mt-cli-telefone")?.value.trim() || "";
-  const obs = document.getElementById("mt-cli-obs")?.value.trim() || "";
-  if (!nome) return;
-
-  await salvarItemSubcolecao("clientes", {
-    nome,
-    telefone,
-    obs,
-    codigoIndicacao: gerarCodigoCliente(nome),
-    indicadoPorCodigo: "",
-    atendimentoConcluido: false,
-    criadoEm: new Date().toISOString()
-  });
-
-  formClienteEl.reset();
-  ajustarPlaceholderClienteNeutro();
-  await carregarTodosDados(activeEmpresaId);
-});
-
-formServicoEl?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const titulo = document.getElementById("mt-srv-titulo")?.value.trim() || "";
-  const cliente = document.getElementById("mt-srv-cliente")?.value.trim() || "";
-  const valor = Number(document.getElementById("mt-srv-valor")?.value || 0);
-  const status = document.getElementById("mt-srv-status")?.value || "Em andamento";
-  if (!titulo) return;
-
-  await salvarItemSubcolecao("servicos", {
-    titulo,
-    cliente,
-    valor,
-    status,
-    criadoEm: new Date().toISOString()
-  });
-
-  formServicoEl.reset();
-  await carregarTodosDados(activeEmpresaId);
-});
-
-formLancamentoEl?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const descricao = document.getElementById("mt-fin-desc")?.value.trim() || "";
-  const tipo = document.getElementById("mt-fin-tipo")?.value || "entrada";
-  const valor = Number(document.getElementById("mt-fin-valor")?.value || 0);
-  if (!descricao || valor <= 0) return;
-
-  await salvarItemSubcolecao("financeiro", {
-    descricao,
-    tipo,
-    valor,
-    criadoEm: new Date().toISOString()
-  });
-
-  formLancamentoEl.reset();
-  await carregarTodosDados(activeEmpresaId);
-});
-
-formMontarEquipeEl?.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const nome = document.getElementById("mt-eq-nome")?.value.trim() || "";
-  const lider = document.getElementById("mt-eq-lider")?.value.trim() || "";
-  const membros = document.getElementById("mt-eq-membros")?.value.trim() || "";
-  const turno = document.getElementById("mt-eq-turno")?.value.trim() || "";
-  if (!nome || !lider) return;
-
-  await salvarItemSubcolecao("equipes", {
-    nome,
-    lider,
-    membros,
-    turno,
-    criadoEm: new Date().toISOString()
-  });
-
-  formMontarEquipeEl.reset();
-  await carregarTodosDados(activeEmpresaId);
-});
-
-document.addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-del-col][data-del-id]");
-  if (!btn) return;
-  const col = btn.dataset.delCol;
-  const id = btn.dataset.delId;
-
-  const banco = carregarBancoLocal(activeEmpresaId);
-  if (Array.isArray(banco[col])) {
-    banco[col] = banco[col].filter((item) => item.id !== id);
-    salvarBancoLocal(activeEmpresaId, banco);
-  }
-
-  await deleteDoc(doc(db, ROOT_COLLECTION, activeEmpresaId, col, id)).catch(() => {});
-  await carregarTodosDados(activeEmpresaId);
-});
-
-const urlParams = new URLSearchParams(window.location.search);
-if (urlParams.get("modo") === "agendamento") {
-  renderModoAgendamentoCliente(urlParams).catch(() => {});
-} else {
-  abrirPainelDireto(DEMO_EMPRESA_ID, "Multitech", "Administrador Geral", planoAtualId);
-
-  onAuthStateChanged(auth, async (user) => {
-    currentUser = user;
-    if (!user) return;
+  formLoginEl?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (authErroEl) authErroEl.textContent = "";
+    const email = document.getElementById("mt-login-email")?.value.trim() || "";
+    const senha = document.getElementById("mt-login-senha")?.value || "";
     try {
-      const snap = await getDoc(doc(db, ROOT_COLLECTION, user.uid));
-      const data = snap.exists() ? snap.data() : {};
-      abrirPainelDireto(
-        user.uid,
-        data.nomeEmpresa || "Multitech",
-        user.email || "Administrador Geral",
-        data.planoId || planoAtualId
-      );
-    } catch (_) {
-      abrirPainelDireto(user.uid, "Multitech", user.email || "Administrador Geral", planoAtualId);
+      await signInWithEmailAndPassword(auth, email, senha);
+    } catch (err) {
+      if (authErroEl) authErroEl.textContent = err.message || "Falha ao entrar.";
     }
   });
-}
+
+  formRegisterEl?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (authErroEl) authErroEl.textContent = "";
+    const nomeEmpresa = document.getElementById("mt-reg-empresa")?.value.trim() || "Minha Empresa";
+    const email = document.getElementById("mt-reg-email")?.value.trim() || "";
+    const senha = document.getElementById("mt-reg-senha")?.value || "";
+
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, email, senha);
+      await setDoc(doc(db, ROOT_COLLECTION, cred.user.uid), {
+        nomeEmpresa,
+        email,
+        planoId: "standard",
+        ativo: true,
+        status: "ativo",
+        criadoEm: new Date().toISOString()
+      });
+      try {
+        localStorage.setItem(STORAGE_EMPRESA_KEY, nomeEmpresa);
+      } catch (_) {}
+    } catch (err) {
+      if (authErroEl) authErroEl.textContent = err.message || "Falha ao criar conta.";
+    }
+  });
+
+  btnSairEl?.addEventListener("click", async () => {
+    await signOut(auth).catch(() => {});
+  });
+
+  btnMenuEl?.addEventListener("click", () => {
+    sidebarEl?.classList.toggle("open");
+  });
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.view) alternarView(btn.dataset.view);
+    });
+  });
+
+  btnAtualizarEl?.addEventListener("click", async () => {
+    await carregarTodosDados(activeEmpresaId);
+    if (ehAdmGeral(currentUser)) {
+      await carregarClientesAdmGeral();
+    }
+  });
+
+  formClienteEl?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nome = document.getElementById("mt-cli-nome")?.value.trim() || "";
+    const telefone = document.getElementById("mt-cli-telefone")?.value.trim() || "";
+    const observacoes = document.getElementById("mt-cli-obs")?.value.trim() || "";
+    if (!nome) return;
+
+    await adicionarSubcolecao(activeEmpresaId, "clientes", {
+      nome,
+      telefone,
+      observacoes,
+      codigoIndicacao: gerarCodigoCliente(nome),
+      atendimentoConcluido: false
+    });
+    e.target.reset();
+    await carregarTodosDados(activeEmpresaId);
+  });
+
+  listaClientesEl?.addEventListener("click", async (e) => {
+    const btnExcluir = e.target.closest("[data-excluir-cliente]");
+    if (!btnExcluir) return;
+    await excluirCliente(btnExcluir.dataset.excluirCliente);
+    await carregarTodosDados(activeEmpresaId);
+  });
+
+  formServicoEl?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const titulo = document.getElementById("mt-srv-titulo")?.value.trim() || "";
+    const cliente = document.getElementById("mt-srv-cliente")?.value.trim() || "";
+    const valor = Number(document.getElementById("mt-srv-valor")?.value || 0);
+    const status = document.getElementById("mt-srv-status")?.value || "Em andamento";
+    if (!titulo) return;
+
+    await adicionarSubcolecao(activeEmpresaId, "servicos", { titulo, cliente, valor, status
