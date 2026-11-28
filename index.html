@@ -89,6 +89,7 @@
             <li><button type="button" class="nav-item" data-view="equipe">Equipe &amp; Operadores</button></li>
             <li><button type="button" class="nav-item" data-view="montagem-equipes">Montagem de Equipes</button></li>
             <li><button type="button" class="nav-item" data-view="planos">Planos &amp; Licenças</button></li>
+            <li id="mt-nav-adm-geral" class="hidden"><button type="button" class="nav-item" data-view="adm-geral">ADM Geral (Clientes)</button></li>
           </ul>
         </nav>
       </aside>
@@ -117,6 +118,39 @@
               <div class="metric-title">Saldo Líquido (R$)</div>
               <div id="kpi-saldo" class="metric-value">R$ 0,00</div>
             </article>
+          </div>
+
+          <!-- PAINEL EXCLUSIVO DO ADM GERAL (VISÍVEL APENAS PARA O E-MAIL DO ADM GERAL) -->
+          <div id="mt-adm-geral-panel" class="card hidden" style="border: 2px solid #2563eb; margin-bottom: 16px;">
+            <div class="section-header">
+              <div>
+                <span class="badge">ACESSO EXCLUSIVO • ADM GERAL</span>
+                <h3 style="margin-top: 6px;">Gerenciamento de Clientes Cadastrados</h3>
+                <p class="muted-text">Visualize todas as empresas cadastradas, altere planos ou suspenda/libere acessos.</p>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <input type="search" id="mt-adm-busca-cliente" placeholder="Buscar empresa ou e-mail..." />
+                <button type="button" id="mt-adm-btn-atualizar" class="btn btn-primary btn-sm">Atualizar Lista</button>
+              </div>
+            </div>
+
+            <div class="metrics-grid" style="margin-bottom: 12px;">
+              <article class="metric-card">
+                <div class="metric-title">Total de Clientes</div>
+                <div id="mt-adm-kpi-total" class="metric-value">0</div>
+              </article>
+              <article class="metric-card">
+                <div class="metric-title">Clientes Ativos</div>
+                <div id="mt-adm-kpi-ativos" class="metric-value">0</div>
+              </article>
+              <article class="metric-card">
+                <div class="metric-title">Suspensos / Inativos</div>
+                <div id="mt-adm-kpi-suspensos" class="metric-value">0</div>
+              </article>
+            </div>
+
+            <p id="mt-adm-status-msg" class="muted-text"></p>
+            <div id="mt-adm-lista-clientes" class="table-wrap"></div>
           </div>
 
           <div class="charts-grid">
@@ -301,9 +335,18 @@
           </div>
 
           <p class="muted-text">
-            Selecione o plano ativo da empresa para demonstrar ao cliente os limites de operadores e recursos habilitados.
+            Confira as especificações de cada plano ou selecione o plano ativo da empresa para demonstrar os limites de operadores e recursos habilitados.
           </p>
           <div id="mt-grid-planos" class="plans-grid"></div>
+        </section>
+
+        <section id="view-adm-geral" class="view-panel">
+          <div class="section-header">
+            <h2>ADM Geral — Clientes Cadastrados</h2>
+          </div>
+          <div id="mt-adm-geral-view-slot" class="card">
+            <p class="muted-text">O painel de gerenciamento de clientes do ADM Geral é exibido automaticamente para a conta autorizada.</p>
+          </div>
         </section>
       </main>
     </div>
