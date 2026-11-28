@@ -18,9 +18,9 @@ import {
 
 import { auth, db } from "./firebase-config.js";
 
-// Coloque aqui o(s) e-mail(s) da sua conta exclusiva de ADM Geral
+// E-mail(s) da conta exclusiva de ADM Geral
 const EMAILS_ADM_GERAL = [
-  "SEU_EMAIL_DE_ADM_GERAL@EXEMPLO.COM"
+  "paesmdf@gmail.com"
 ];
 
 const ROOT_COLLECTION = "multitech_empresas";
@@ -177,6 +177,29 @@ function gerarCodigoCliente(seed = "") {
   const base = String(seed || "").replace(/\W/g, "").toUpperCase().slice(-4);
   const rand = Math.floor(100 + Math.random() * 900);
   return `CLI-${base || "MT"}-${rand}`;
+}
+
+function gerarSlugLoja(nomeLoja = "") {
+  const slug = String(nomeLoja || "loja")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 28);
+  const sufixo = Math.floor(100 + Math.random() * 900);
+  return `${slug || "loja"}-${sufixo}`;
+}
+
+function gerarUrlDivulgacaoLoja(lojaId, nomeLoja = "") {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.searchParams.set("modo", "agendamento");
+  url.searchParams.set("empresaId", String(lojaId || activeEmpresaId));
+  if (nomeLoja) {
+    url.searchParams.set("empresaNome", String(nomeLoja).trim());
+  }
+  return url.toString();
 }
 
 function obterNomeEmpresaSalvo() {
@@ -520,7 +543,113 @@ function renderCartaoQrCliente(cliente) {
   `;
 }
 
-// --- MÓDULO EXCLUSIVO DO ADM GERAL (GERENCIAMENTO DE CLIENTES CADASTRADOS) ---
+// --- MÓDULO EXCLUSIVO DO ADM GERAL (CADASTRO E GERENCIAMENTO DE LOJAS) ---
+
+function garantirFormularioCadastroLojaAdm() {
+  const panelDash = document.getElementById("mt-adm-geral-panel");
+  const slotView = document.getElementById("mt-adm-geral-view-slot");
+  const host = slotView || panelDash;
+  if (!host || document.getElementById("mt-adm-form-nova-loja")) return;
+
+  const boxCadastro = document.createElement("div");
+  boxCadastro.id = "mt-adm-box-nova-loja";
+  boxCadastro.className = "card";
+  boxCadastro.style.marginBottom = "16px";
+  boxCadastro.innerHTML = `
+    <h3>Cadastrar Nova Loja / Empresa Cliente</h3>
+    <form id="mt-adm-form-nova-loja" class="form-grid">
+      <label class="field">
+        <span>Nome da Loja / Empresa</span>
+        <input type="text" id="mt-adm-nova-loja-nome" required placeholder="Ex: Quiosque Praia Central" />
+      </label>
+      <label class="field">
+        <span>E-mail do Responsável / Acesso</span>
+        <input type="email" id="mt-adm-nova-loja-email" required placeholder="loja@exemplo.com" />
+      </label>
+      <label class="field">
+        <span>Plano</span>
+        <select id="mt-adm-nova-loja-plano">
+          <option value="basic">Basic (${esc(obterPrecoPlano("basic"))})</option>
+          <option value="standard" selected>Standard (${esc(obterPrecoPlano("standard"))})</option>
+          <option value="advanced">Advanced (${esc(obterPrecoPlano("advanced"))})</option>
+          <option value="premium">Premium (${esc(obterPrecoPlano("premium"))})</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>ID / Slug da Loja (opcional)</span>
+        <input type="text" id="mt-adm-nova-loja-id" placeholder="Gerado automaticamente se vazio" />
+      </label>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">Cadastrar Loja</button>
+      </div>
+    </form>
+    <div id="mt-adm-nova-loja-resultado" class="card hidden" style="margin-top:12px;"></div>
+  `;
+
+  host.prepend(boxCadastro);
+
+  document.getElementById("mt-adm-form-nova-loja")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!ehAdmGeral(currentUser)) return;
+
+    const nomeLoja = document.getElementById("mt-adm-nova-loja-nome")?.value.trim() || "";
+    const emailLoja = document.getElementById("mt-adm-nova-loja-email")?.value.trim().toLowerCase() || "";
+    const planoId = document.getElementById("mt-adm-nova-loja-plano")?.value || "standard";
+    const idInformado = document.getElementById("mt-adm-nova-loja-id")?.value.trim() || "";
+
+    if (!nomeLoja || !emailLoja) return;
+
+    const lojaId = idInformado || gerarSlugLoja(nomeLoja);
+    const linkDivulgacao = gerarUrlDivulgacaoLoja(lojaId, nomeLoja);
+
+    await cadastrarLojaAdmGeral({
+      id: lojaId,
+      nomeEmpresa: nomeLoja,
+      email: emailLoja,
+      planoId,
+      linkDivulgacao
+    });
+
+    const resEl = document.getElementById("mt-adm-nova-loja-resultado");
+    if (resEl) {
+      resEl.classList.remove("hidden");
+      resEl.innerHTML = `
+        <h3>Loja Cadastrada: ${esc(nomeLoja)}</h3>
+        <p class="muted-text">ID: <strong>${esc(lojaId)}</strong> | E-mail: <strong>${esc(emailLoja)}</strong></p>
+        <p class="muted-text" style="word-break:break-all;margin-top:6px;">
+          Link de divulgação: <strong>${esc(linkDivulgacao)}</strong>
+        </p>
+        <div style="margin-top:8px;">
+          <button type="button" class="btn btn-outline btn-sm" id="mt-adm-btn-copiar-link-loja" data-link-loja="${esc(linkDivulgacao)}">
+            Copiar link da loja
+          </button>
+        </div>
+      `;
+    }
+
+    e.target.reset();
+  });
+}
+
+async function cadastrarLojaAdmGeral({ id, nomeEmpresa, email, planoId = "standard", linkDivulgacao = "" }) {
+  const payload = {
+    nomeEmpresa,
+    email,
+    planoId,
+    linkDivulgacao: linkDivulgacao || gerarUrlDivulgacaoLoja(id, nomeEmpresa),
+    ativo: true,
+    contratoAtivo: true,
+    status: "ativo",
+    criadoPorAdmGeralEm: new Date().toISOString(),
+    atualizadoEm: new Date().toISOString()
+  };
+
+  await setDoc(doc(db, ROOT_COLLECTION, id), payload, { merge: true }).catch((err) => {
+    console.error("Erro ao cadastrar loja no Firestore:", err);
+  });
+
+  await carregarClientesAdmGeral();
+}
 
 function sincronizarAcessoAdmGeral() {
   const isAdm = ehAdmGeral(currentUser);
@@ -549,6 +678,8 @@ function sincronizarAcessoAdmGeral() {
     slotView.appendChild(panelDash);
   }
 
+  garantirFormularioCadastroLojaAdm();
+
   if (operadorBadgeEl) {
     operadorBadgeEl.textContent = "ADM Geral";
   }
@@ -561,7 +692,7 @@ async function carregarClientesAdmGeral() {
 
   const statusEl = document.getElementById("mt-adm-status-msg");
   if (statusEl) {
-    statusEl.textContent = "Carregando clientes cadastrados...";
+    statusEl.textContent = "Carregando lojas cadastradas...";
   }
 
   try {
@@ -573,7 +704,7 @@ async function carregarClientesAdmGeral() {
   } catch (err) {
     if (statusEl) {
       statusEl.textContent =
-        "Não foi possível carregar todos os clientes. Verifique as regras do Firestore para o e-mail do ADM Geral.";
+        "Não foi possível carregar todas as lojas. Verifique as regras do Firestore para o e-mail do ADM Geral.";
     }
     console.error("Erro ADM Geral:", err);
   }
@@ -609,7 +740,7 @@ function renderTabelaAdmGeral() {
   });
 
   if (!lista.length) {
-    container.innerHTML = `<p class="muted-text">Nenhum cliente cadastrado encontrado.</p>`;
+    container.innerHTML = `<p class="muted-text">Nenhuma loja cadastrada encontrada.</p>`;
     return;
   }
 
@@ -617,7 +748,7 @@ function renderTabelaAdmGeral() {
     <table>
       <thead>
         <tr>
-          <th>Empresa / Cliente</th>
+          <th>Loja / Cliente</th>
           <th>E-mail</th>
           <th>Plano</th>
           <th>Status</th>
@@ -631,8 +762,9 @@ function renderTabelaAdmGeral() {
               cli.ativo === false ||
               cli.status === "suspenso" ||
               cli.contratoAtivo === false;
-            const nomeCli = cli.nomeEmpresa || cli.nome || "Empresa sem nome";
+            const nomeCli = cli.nomeEmpresa || cli.nome || "Loja sem nome";
             const planoCli = String(cli.planoId || cli.plano || "standard").toLowerCase();
+            const linkLoja = cli.linkDivulgacao || gerarUrlDivulgacaoLoja(cli.id, nomeCli);
 
             return `
               <tr>
@@ -651,6 +783,13 @@ function renderTabelaAdmGeral() {
                 </td>
                 <td><strong>${suspenso ? "Suspenso" : "Ativo"}</strong></td>
                 <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    data-adm-copiar-link="${esc(linkLoja)}"
+                  >
+                    Link
+                  </button>
                   <button
                     type="button"
                     class="btn btn-outline btn-sm"
@@ -988,7 +1127,7 @@ function renderSecoesDivulgacao() {
   }
 
   const linkEl = document.getElementById("mt-link-divulgacao-atual");
-  const urlBase = `${window.location.origin}${window.location.pathname}?modo=agendamento&empresaId=${encodeURIComponent(activeEmpresaId)}&empresaNome=${encodeURIComponent(empresa)}`;
+  const urlBase = gerarUrlDivulgacaoLoja(activeEmpresaId, empresa);
   if (linkEl) {
     linkEl.textContent = urlBase;
   }
@@ -1255,6 +1394,16 @@ function garantirModulosExtras() {
       navigator.clipboard?.writeText(link).catch(() => {});
       btnCopyLinkCli.textContent = "Link copiado";
       setTimeout(() => { btnCopyLinkCli.textContent = "Copiar link"; }, 1500);
+      return;
+    }
+
+    const btnCopyLoja = e.target.closest("#mt-adm-btn-copiar-link-loja, [data-adm-copiar-link]");
+    if (btnCopyLoja) {
+      const link = btnCopyLoja.dataset.linkLoja || btnCopyLoja.dataset.admCopiarLink || "";
+      navigator.clipboard?.writeText(link).catch(() => {});
+      const textoAntigo = btnCopyLoja.textContent;
+      btnCopyLoja.textContent = "Copiado";
+      setTimeout(() => { btnCopyLoja.textContent = textoAntigo; }, 1500);
       return;
     }
 
@@ -1665,7 +1814,7 @@ function configurarEventosPrincipais() {
     if (btnExcluir) {
       const empId = btnExcluir.dataset.admExcluirId;
       const nomeCli = btnExcluir.dataset.admExcluirNome || empId;
-      if (!window.confirm(`Deseja excluir o cadastro da empresa "${nomeCli}"?`)) return;
+      if (!window.confirm(`Deseja excluir o cadastro da loja "${nomeCli}"?`)) return;
       await deleteDoc(doc(db, ROOT_COLLECTION, empId)).catch(() => {});
       await carregarClientesAdmGeral();
     }
