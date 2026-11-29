@@ -3,841 +3,384 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f5c78" />
-  <title>MultiTech — Gestão e Balanço</title>
-  <style>
-    :root {
-      --vidro-topo: rgba(244, 249, 252, 0.86);
-      --vidro-card: rgba(255, 255, 255, 0.82);
-      --vidro-linha: rgba(255, 255, 255, 0.92);
-      --texto-escuro: #0e2938;
-      --texto-suave: #335c70;
-      --borda-vidro: rgba(255, 255, 255, 0.78);
-      --sombra-card: 0 10px 26px rgba(14, 41, 56, 0.12);
-      --azul-mt: #0f5c78;
-      --ambar-mt: #e39b18;
-      --verde-mt: #198754;
-      --vermelho-mt: #c93b3b;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(160deg, #d7edf5 0%, #eef6fa 52%, #dcebf2 100%);
-      color: var(--texto-escuro);
-      min-height: 100vh;
-      padding: 16px;
-    }
-
-    .container-mt {
-      max-width: 1140px;
-      margin: 0 auto;
-    }
-
-    .topo-mt {
-      background: var(--vidro-topo);
-      backdrop-filter: blur(12px);
-      border: 1px solid var(--borda-vidro);
-      box-shadow: var(--sombra-card);
-      border-radius: 18px;
-      padding: 16px 20px;
-      margin-bottom: 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-    }
-
-    .marca-mt {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .logo-mt {
-      width: 54px;
-      height: 54px;
-      border-radius: 14px;
-      background: var(--azul-mt);
-      color: #ffffff;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 900;
-      font-size: 18px;
-      letter-spacing: 0.5px;
-      flex-shrink: 0;
-    }
-
-    .topo-mt h1 {
-      margin: 0;
-      font-size: 22px;
-      line-height: 1.2;
-    }
-
-    .topo-mt p {
-      margin: 3px 0 0;
-      font-size: 13px;
-      color: var(--texto-suave);
-      font-weight: 600;
-    }
-
-    .acoes-topo {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-
-    .cartao-mt {
-      background: var(--vidro-card);
-      backdrop-filter: blur(12px);
-      border: 1px solid var(--borda-vidro);
-      box-shadow: var(--sombra-card);
-      border-radius: 18px;
-      padding: 18px 20px;
-      margin-bottom: 16px;
-    }
-
-    .cartao-mt h2 {
-      margin: 0 0 12px;
-      font-size: 18px;
-    }
-
-    .cartao-mt h3 {
-      margin: 0 0 8px;
-      font-size: 15px;
-    }
-
-    .painel-oculto { display: none; }
-
-    .grade-mt {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 10px;
-      align-items: center;
-    }
-
-    .linha-mt {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-
-    input, select {
-      height: 38px;
-      border-radius: 9px;
-      border: 1px solid rgba(15, 92, 120, 0.28);
-      background: #ffffff;
-      color: var(--texto-escuro);
-      padding: 0 10px;
-      font-size: 14px;
-      font-weight: 600;
-    }
-
-    .btn {
-      height: 38px;
-      padding: 0 14px;
-      border-radius: 10px;
-      border: 1px solid rgba(15, 92, 120, 0.2);
-      background: #ffffff;
-      color: var(--texto-escuro);
-      font-weight: 700;
-      font-size: 13px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .btn:hover { filter: brightness(0.98); }
-    .btn-principal { background: var(--verde-mt); border-color: transparent; color: #ffffff; }
-    .btn-destaque { background: var(--ambar-mt); border-color: transparent; color: #0e2938; }
-    .btn-azul { background: var(--azul-mt); border-color: transparent; color: #ffffff; }
-    .btn-perigo { background: var(--vermelho-mt); border-color: transparent; color: #ffffff; }
-    .btn-sm { height: 32px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
-
-    .lista-mt {
-      display: grid;
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .item-lista {
-      background: var(--vidro-linha);
-      border: 1px solid rgba(15, 92, 120, 0.14);
-      border-radius: 12px;
-      padding: 10px 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 14px;
-    }
-
-    .item-cancelado {
-      background: rgba(255, 226, 226, 0.85);
-      opacity: 0.82;
-    }
-
-    .texto-cancelado {
-      text-decoration: line-through;
-      color: #8f2424;
-    }
-
-    .selo-cancelado {
-      margin-left: 6px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(201, 59, 59, 0.16);
-      color: #9e1c1c;
-      font-size: 11px;
-      font-weight: 800;
-    }
-
-    .resumo-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-
-    .card-kpi {
-      background: var(--vidro-linha);
-      border: 1px solid rgba(15, 92, 120, 0.14);
-      border-radius: 12px;
-      padding: 12px 14px;
-    }
-
-    .card-kpi span {
-      display: block;
-      font-size: 12px;
-      color: var(--texto-suave);
-      font-weight: 700;
-    }
-
-    .card-kpi strong {
-      display: block;
-      margin-top: 4px;
-      font-size: 18px;
-    }
-
-    .box-balanco-mt {
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.92);
-      border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 14px;
-    }
-
-    .balanco-topo-mt {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .balanco-corpo-mt {
-      display: grid;
-      grid-template-columns: 230px 1fr;
-      gap: 22px;
-      align-items: center;
-      margin-top: 14px;
-    }
-
-    @media (max-width: 720px) {
-      .balanco-corpo-mt {
-        grid-template-columns: 1fr;
-        justify-items: center;
-      }
-    }
-
-    .rosca-mt-wrap {
-      position: relative;
-      width: 220px;
-      height: 220px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .rosca-mt-centro {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 0 26px;
-      pointer-events: none;
-    }
-
-    .rosca-mt-centro strong {
-      font-size: 19px;
-      font-weight: 900;
-      line-height: 1.15;
-    }
-
-    .rosca-mt-centro span {
-      margin-top: 3px;
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--texto-suave);
-    }
-
-    .legenda-mt-lista {
-      width: 100%;
-      display: grid;
-      gap: 9px;
-    }
-
-    .legenda-mt-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: #ffffff;
-      border: 1px solid rgba(15, 92, 120, 0.14);
-      border-radius: 12px;
-      padding: 10px 14px;
-      font-size: 14px;
-      font-weight: 700;
-    }
-
-    .cor-mt {
-      width: 15px;
-      height: 15px;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-
-    .dica-mt {
-      font-size: 13px;
-      color: var(--texto-suave);
-      font-weight: 600;
-    }
-
-    .toast-mt {
-      position: fixed;
-      bottom: 16px;
-      right: 16px;
-      background: #ffffff;
-      border: 1px solid var(--azul-mt);
-      color: var(--texto-escuro);
-      padding: 11px 15px;
-      border-radius: 12px;
-      font-size: 13px;
-      font-weight: 700;
-      box-shadow: var(--sombra-card);
-      display: none;
-      z-index: 9999;
-    }
-
-    .toast-mt.visivel { display: block; }
-  </style>
+  <meta name="theme-color" content="#DCEAF7" />
+  <title>Multitech — Gestão para Pequenos Negócios</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
-  <div class="container-mt">
-    <header class="topo-mt">
-      <div class="marca-mt">
-        <div id="logo-mt" class="logo-mt">MT</div>
+  <section id="mt-auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="brand-header">
+        <div class="logo-mt">MT</div>
         <div>
-          <h1 id="titulo-mt">MultiTech</h1>
-          <p id="subtitulo-mt">Gestão multi-usuário, atendimentos e balanço diário</p>
+          <h1>Multitech</h1>
+          <p class="muted-text">Sistema de gestão para pequenos negócios e equipes</p>
         </div>
       </div>
 
-      <div class="acoes-topo">
-        <button type="button" id="btn-aba-atendimentos" class="btn btn-azul">Atendimentos</button>
-        <button type="button" id="btn-aba-balanco" class="btn btn-destaque">Balanço e Financeiro</button>
-        <button type="button" id="btn-aba-empresa" class="btn">Dados da Empresa</button>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" id="mt-tab-login" class="tab-btn active">Entrar</button>
+        <button type="button" id="mt-tab-register" class="tab-btn">Criar Conta</button>
+      </div>
+
+      <form id="mt-form-login" class="stack-form">
+        <label class="field">
+          <span>E-mail da Empresa</span>
+          <input type="email" id="mt-login-email" required placeholder="empresa@exemplo.com" />
+        </label>
+        <label class="field">
+          <span>Senha</span>
+          <input type="password" id="mt-login-senha" required placeholder="••••••••" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-full">Acessar Sistema</button>
+      </form>
+
+      <form id="mt-form-register" class="stack-form hidden">
+        <label class="field">
+          <span>Nome da Empresa</span>
+          <input type="text" id="mt-reg-empresa" required placeholder="Ex: Multitech Soluções" />
+        </label>
+        <label class="field">
+          <span>E-mail</span>
+          <input type="email" id="mt-reg-email" required placeholder="empresa@exemplo.com" />
+        </label>
+        <label class="field">
+          <span>Senha (mínimo 6 caracteres)</span>
+          <input type="password" id="mt-reg-senha" required minlength="6" placeholder="••••••••" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-full">Criar Conta e Acessar</button>
+      </form>
+
+      <p id="mt-auth-erro" class="error-text" role="alert"></p>
+    </div>
+  </section>
+
+  <div id="mt-app-shell" class="app-shell hidden">
+    <header class="top-header">
+      <div class="logo-area">
+        <button type="button" id="mt-btn-menu" class="btn btn-sm mobile-only">Menu</button>
+        <div class="logo-mt">MT</div>
+        <div class="user-info">
+          <div class="empresa-titulo-linha">
+            <span id="mt-empresa-nome" class="user-name">Multitech</span>
+          </div>
+          <span id="mt-empresa-email" class="user-email">Administrador Geral</span>
+        </div>
+      </div>
+
+      <div class="account-info">
+        <span id="mt-plano-atual-badge" class="plan-badge">Plano: Standard</span>
+        <span id="mt-operador-atual-badge" class="badge">Administrador Geral</span>
+        <button type="button" id="mt-btn-trocar-operador" class="btn btn-sm hidden">Trocar</button>
+        <button type="button" id="mt-btn-instalar" class="btn btn-primary btn-sm hidden">Instalar App</button>
+        <button type="button" id="mt-btn-sair" class="btn btn-sm">Sair</button>
       </div>
     </header>
 
-    <section id="secao-atendimentos" class="cartao-mt">
-      <h2>Novo Lançamento do Dia</h2>
-      <form id="form-lancamento-mt" class="grade-mt">
-        <input type="text" id="input-descricao-mt" placeholder="Serviço ou item (ex.: Corte, Consulta)" required />
-        <select id="select-categoria-mt">
-          <option value="Serviços">Serviços</option>
-          <option value="Produtos">Produtos</option>
-          <option value="Planos / Pacotes">Planos / Pacotes</option>
-          <option value="Outros">Outros</option>
-        </select>
-        <input type="text" id="input-responsavel-mt" placeholder="Profissional / Usuário" />
-        <input type="number" id="input-valor-mt" step="0.01" min="0.01" placeholder="Valor (R$)" required />
-        <button type="submit" class="btn btn-principal">Registrar</button>
-      </form>
+    <div class="dashboard-layout">
+      <aside id="mt-sidebar" class="sidebar">
+        <nav aria-label="Navegação principal">
+          <ul class="nav-list">
+            <li><button type="button" class="nav-item active" data-view="dashboard">Dashboard</button></li>
+            <li><button type="button" class="nav-item" data-view="clientes">Clientes</button></li>
+            <li><button type="button" class="nav-item" data-view="servicos">Serviços &amp; Pedidos</button></li>
+            <li><button type="button" class="nav-item" data-view="financeiro">Financeiro &amp; Gráfico</button></li>
+            <li><button type="button" class="nav-item" data-view="equipe">Equipe &amp; Operadores</button></li>
+            <li><button type="button" class="nav-item" data-view="montagem-equipes">Montagem de Equipes</button></li>
+            <li><button type="button" class="nav-item" data-view="planos">Planos &amp; Licenças</button></li>
+            <li id="mt-nav-adm-geral" class="hidden"><button type="button" class="nav-item" data-view="adm-geral">ADM Geral (Clientes)</button></li>
+          </ul>
+        </nav>
+      </aside>
 
-      <div id="lista-lancamentos-mt" class="lista-mt"></div>
-    </section>
-
-    <section id="secao-balanco" class="cartao-mt painel-oculto">
-      <h2>Balanço e Financeiro do Responsável</h2>
-
-      <div class="resumo-grid">
-        <div class="card-kpi">
-          <span>Entradas Ativas (Dia)</span>
-          <strong id="kpi-entradas-mt">R$ 0,00</strong>
-        </div>
-        <div class="card-kpi">
-          <span>Despesas (Dia)</span>
-          <strong id="kpi-despesas-mt" style="color: var(--vermelho-mt);">R$ 0,00</strong>
-        </div>
-        <div class="card-kpi">
-          <span>Saldo Líquido (Dia)</span>
-          <strong id="kpi-saldo-mt" style="color: var(--verde-mt);">R$ 0,00</strong>
-        </div>
-      </div>
-
-      <div class="box-balanco-mt">
-        <div class="balanco-topo-mt">
-          <div>
-            <h3 style="margin: 0;">Balanço Diário por Categoria</h3>
-            <span class="dica-mt">Percentual e valor das entradas ativas do dia por ramificação.</span>
+      <main class="main-content">
+        <section id="view-dashboard" class="view-panel active">
+          <div class="section-header">
+            <h2>Visão Geral</h2>
+            <button type="button" id="mt-btn-atualizar-dados" class="btn btn-primary btn-sm">Sincronizar Dados</button>
           </div>
-          <button type="button" id="btn-alternar-grafico-mt" class="btn btn-sm">
-            Ocultar Gráfico
-          </button>
-        </div>
 
-        <div id="conteudo-grafico-mt" class="balanco-corpo-mt">
-          <div class="rosca-mt-wrap">
-            <svg id="svg-rosca-mt" width="220" height="220" viewBox="0 0 220 220" aria-label="Gráfico circular do balanço diário"></svg>
-            <div class="rosca-mt-centro">
-              <strong id="rosca-mt-centro-valor">R$ 0,00</strong>
-              <span>Total do Dia</span>
+          <div class="metrics-grid">
+            <article class="metric-card">
+              <div class="metric-title">Clientes Cadastrados</div>
+              <div id="kpi-clientes" class="metric-value">0</div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-title">Serviços / Ordens</div>
+              <div id="kpi-servicos" class="metric-value">0</div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-title">Receitas (R$)</div>
+              <div id="kpi-receitas" class="metric-value">R$ 0,00</div>
+            </article>
+            <article class="metric-card">
+              <div class="metric-title">Saldo Líquido (R$)</div>
+              <div id="kpi-saldo" class="metric-value">R$ 0,00</div>
+            </article>
+          </div>
+
+          <!-- PAINEL EXCLUSIVO DO ADM GERAL (VISÍVEL APENAS PARA O E-MAIL DO ADM GERAL) -->
+          <div id="mt-adm-geral-panel" class="card hidden" style="border: 2px solid #2563eb; margin-bottom: 16px;">
+            <div class="section-header">
+              <div>
+                <span class="badge">ACESSO EXCLUSIVO • ADM GERAL</span>
+                <h3 style="margin-top: 6px;">Gerenciamento de Clientes Cadastrados</h3>
+                <p class="muted-text">Visualize todas as empresas cadastradas, altere planos ou suspenda/libere acessos.</p>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <input type="search" id="mt-adm-busca-cliente" placeholder="Buscar empresa ou e-mail..." />
+                <button type="button" id="mt-adm-btn-atualizar" class="btn btn-primary btn-sm">Atualizar Lista</button>
+              </div>
+            </div>
+
+            <div class="metrics-grid" style="margin-bottom: 12px;">
+              <article class="metric-card">
+                <div class="metric-title">Total de Clientes</div>
+                <div id="mt-adm-kpi-total" class="metric-value">0</div>
+              </article>
+              <article class="metric-card">
+                <div class="metric-title">Clientes Ativos</div>
+                <div id="mt-adm-kpi-ativos" class="metric-value">0</div>
+              </article>
+              <article class="metric-card">
+                <div class="metric-title">Suspensos / Inativos</div>
+                <div id="mt-adm-kpi-suspensos" class="metric-value">0</div>
+              </article>
+            </div>
+
+            <div id="mt-adm-painel-grafico" class="card" style="margin-bottom: 12px;">
+              <h3>Painel Gráfico Administrativo</h3>
+              <p class="muted-text">Indicadores visuais de clientes, planos e movimentação geral.</p>
+              <div id="mt-adm-grafico" class="chart-container"></div>
+              <canvas id="mt-adm-grafico-canvas" style="width: 100%; max-height: 280px;"></canvas>
+            </div>
+
+            <p id="mt-adm-status-msg" class="muted-text"></p>
+            <div id="mt-adm-lista-clientes" class="table-wrap"></div>
+          </div>
+
+          <div class="charts-grid">
+            <div class="chart-card">
+              <h3>Resumo Financeiro Visual</h3>
+              <div id="mt-dash-grafico" class="chart-container"></div>
+            </div>
+
+            <div class="activity-card">
+              <h3>Acesso Rápido e Atalho</h3>
+              <div class="activity-item">
+                <span>Chrome / Edge: use <strong>Instalar App</strong> ou <strong>Adicionar à tela inicial</strong>.</span>
+              </div>
+              <div class="activity-item">
+                <span>iPhone / iPad (Safari): toque em <strong>Compartilhar</strong> e <strong>Adicionar à Tela de Início</strong>.</span>
+              </div>
             </div>
           </div>
-          <div id="legenda-rosca-mt" class="legenda-mt-lista"></div>
-        </div>
-      </div>
+        </section>
 
-      <form id="form-despesa-mt" class="grade-mt">
-        <input type="text" id="input-despesa-desc-mt" placeholder="Descrição da despesa" required />
-        <input type="number" id="input-despesa-valor-mt" step="0.01" min="0.01" placeholder="Valor (R$)" required />
-        <button type="submit" class="btn btn-perigo">Lançar Despesa</button>
-      </form>
+        <section id="view-clientes" class="view-panel">
+          <div class="section-header">
+            <h2>Clientes</h2>
+          </div>
 
-      <div id="lista-despesas-mt" class="lista-mt"></div>
+          <form id="mt-form-cliente" class="card form-grid">
+            <label class="field">
+              <span>Nome / Razão Social</span>
+              <input type="text" id="mt-cli-nome" required placeholder="Nome do cliente" />
+            </label>
+            <label class="field">
+              <span>Telefone / WhatsApp</span>
+              <input type="text" id="mt-cli-telefone" placeholder="(13) 99999-9999" />
+            </label>
+            <label class="field">
+              <span>E-mail ou Observação</span>
+              <input type="text" id="mt-cli-obs" placeholder="Contato ou observação" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Salvar Cliente</button>
+            </div>
+          </form>
 
-      <div class="linha-mt" style="margin-top: 14px; justify-content: space-between;">
-        <button type="button" id="btn-fechar-dia-mt" class="btn btn-principal">Encerrar Balanço do Dia</button>
-      </div>
+          <div id="mt-lista-clientes" class="card table-wrap"></div>
+        </section>
 
-      <div style="margin-top: 16px;">
-        <h3>Balanços Encerrados</h3>
-        <div id="lista-fechamentos-mt" class="lista-mt"></div>
-      </div>
-    </section>
+        <section id="view-servicos" class="view-panel">
+          <div class="section-header">
+            <h2>Serviços &amp; Pedidos</h2>
+          </div>
 
-    <section id="secao-empresa" class="cartao-mt painel-oculto">
-      <h2>Identidade da Empresa</h2>
-      <p class="dica-mt" style="margin: 0 0 12px;">
-        Enquanto nenhum nome próprio for cadastrado, o sistema permanece identificado como <strong>MultiTech</strong>.
-      </p>
-      <form id="form-empresa-mt" class="grade-mt">
-        <input type="text" id="input-nome-empresa-mt" placeholder="Nome da empresa (vazio = MultiTech)" />
-        <input type="text" id="input-subtitulo-empresa-mt" placeholder="Descrição curta do estabelecimento" />
-        <button type="submit" class="btn btn-principal">Salvar Identidade</button>
-        <button type="button" id="btn-resetar-multitech" class="btn btn-sm">Manter Padrão MultiTech</button>
-      </form>
-    </section>
+          <form id="mt-form-servico" class="card form-grid">
+            <label class="field">
+              <span>Descrição do Serviço / Pedido</span>
+              <input type="text" id="mt-srv-titulo" required placeholder="Ex: Manutenção preventiva" />
+            </label>
+            <label class="field">
+              <span>Cliente</span>
+              <input type="text" id="mt-srv-cliente" placeholder="Nome do cliente" />
+            </label>
+            <label class="field">
+              <span>Valor (R$)</span>
+              <input type="number" step="0.01" min="0" id="mt-srv-valor" placeholder="0.00" />
+            </label>
+            <label class="field">
+              <span>Status</span>
+              <select id="mt-srv-status">
+                <option value="Em andamento">Em andamento</option>
+                <option value="Concluído">Concluído</option>
+                <option value="Agendado">Agendado</option>
+              </select>
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Adicionar Serviço</button>
+            </div>
+          </form>
+
+          <div id="mt-lista-servicos" class="card table-wrap"></div>
+        </section>
+
+        <section id="view-financeiro" class="view-panel">
+          <div class="section-header">
+            <h2>Financeiro &amp; Gráfico</h2>
+          </div>
+
+          <div class="card">
+            <h3>Gráfico Financeiro (Entradas x Saídas x Saldo)</h3>
+            <div id="mt-fin-grafico"></div>
+          </div>
+
+          <form id="mt-form-lancamento" class="card form-grid">
+            <label class="field">
+              <span>Descrição</span>
+              <input type="text" id="mt-fin-desc" required placeholder="Ex: Pagamento de serviço" />
+            </label>
+            <label class="field">
+              <span>Tipo</span>
+              <select id="mt-fin-tipo">
+                <option value="entrada">Entrada (Receita)</option>
+                <option value="saida">Saída (Despesa)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Valor (R$)</span>
+              <input type="number" step="0.01" min="0.01" id="mt-fin-valor" required placeholder="0.00" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Registrar Lançamento</button>
+            </div>
+          </form>
+
+          <div id="mt-lista-financeiro" class="card table-wrap"></div>
+        </section>
+
+        <section id="view-equipe" class="view-panel">
+          <div class="section-header">
+            <h2>Equipe &amp; Operadores</h2>
+          </div>
+
+          <div class="card">
+            <p id="mt-resumo-limite-equipe" class="muted-text"></p>
+            <form id="mt-form-novo-operador" class="form-grid">
+              <label class="field">
+                <span>Nome do Operador</span>
+                <input type="text" id="mt-op-nome" required placeholder="Nome completo" />
+              </label>
+              <label class="field">
+                <span>Usuário / Login</span>
+                <input type="text" id="mt-op-login" required placeholder="ex: joao.silva" />
+              </label>
+              <label class="field">
+                <span>Perfil</span>
+                <select id="mt-op-perfil"></select>
+              </label>
+              <label class="field">
+                <span>PIN (opcional)</span>
+                <input type="text" id="mt-op-pin" maxlength="8" placeholder="Ex: 1234" />
+              </label>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Adicionar Operador</button>
+              </div>
+            </form>
+            <p id="mt-msg-equipe" class="muted-text"></p>
+          </div>
+
+          <div id="mt-tabela-operadores" class="card table-wrap"></div>
+        </section>
+
+        <section id="view-montagem-equipes" class="view-panel">
+          <div class="section-header">
+            <h2>Montagem de Equipes</h2>
+          </div>
+
+          <form id="mt-form-montar-equipe" class="card form-grid">
+            <label class="field">
+              <span>Nome da Equipe / Frente</span>
+              <input type="text" id="mt-eq-nome" required placeholder="Ex: Equipe Campo A" />
+            </label>
+            <label class="field">
+              <span>Líder / Responsável</span>
+              <input type="text" id="mt-eq-lider" required placeholder="Nome do líder" />
+            </label>
+            <label class="field">
+              <span>Integrantes (separados por vírgula)</span>
+              <input type="text" id="mt-eq-membros" placeholder="Ex: Carlos, Ana, Marcos" />
+            </label>
+            <label class="field">
+              <span>Turno / Alocação</span>
+              <input type="text" id="mt-eq-turno" placeholder="Ex: Manhã / Região Sul" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Salvar Equipe</button>
+            </div>
+          </form>
+
+          <div id="mt-lista-equipes" class="card table-wrap"></div>
+        </section>
+
+        <section id="view-planos" class="view-panel">
+          <div class="section-header">
+            <h2>Planos &amp; Licenças</h2>
+          </div>
+
+          <p class="muted-text">
+            Confira as especificações de cada plano ou selecione o plano ativo da empresa para demonstrar os limites de operadores e recursos habilitados.
+          </p>
+          <div id="mt-grid-planos" class="plans-grid"></div>
+        </section>
+
+        <section id="view-adm-geral" class="view-panel">
+          <div class="section-header">
+            <h2>ADM Geral — Clientes Cadastrados</h2>
+          </div>
+          <div id="mt-adm-geral-view-slot" class="card">
+            <p class="muted-text">O painel de gerenciamento de clientes do ADM Geral é exibido automaticamente para a conta autorizada.</p>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
 
-  <div id="toast-mt" class="toast-mt" role="status" aria-live="polite"></div>
+  <div id="mt-modal-operadores" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Selecionar Operador</h3>
+      <div id="mt-lista-operadores-login" class="op-list"></div>
+      <div id="mt-area-pin" class="pin-box hidden">
+        <label class="field">
+          <span>Digite o PIN do operador</span>
+          <input type="password" id="mt-input-pin" placeholder="PIN" />
+        </label>
+        <button type="button" id="mt-btn-confirmar-pin" class="btn btn-primary">Confirmar PIN</button>
+        <p id="mt-erro-pin" class="error-text"></p>
+      </div>
+    </div>
+  </div>
 
   <script>
-    (() => {
-      const STORAGE_KEY = "multitech_balanco_v1";
-      const CORES = ["#66a8f7", "#ffa426", "#6fd683", "#f06565", "#4cc9b0", "#b185db"];
-
-      const padrao = {
-        nomeEmpresa: "MultiTech",
-        subtitulo: "Gestão multi-usuário, atendimentos e balanço diário",
-        graficoVisivel: true,
-        lancamentos: [
-          { id: 1, descricao: "Atendimento Inicial", categoria: "Serviços", responsavel: "Equipe", valor: 120, cancelado: false }
-        ],
-        despesas: [],
-        fechamentos: []
-      };
-
-      let db = carregar();
-
-      function carregar() {
-        try {
-          const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-          const nomeLimpo = raw && typeof raw.nomeEmpresa === "string" && raw.nomeEmpresa.trim()
-            ? raw.nomeEmpresa.trim()
-            : "MultiTech";
-          return {
-            ...padrao,
-            ...(raw || {}),
-            nomeEmpresa: nomeLimpo,
-            graficoVisivel: typeof (raw && raw.graficoVisivel) === "boolean" ? raw.graficoVisivel : true,
-            lancamentos: Array.isArray(raw && raw.lancamentos) ? raw.lancamentos : padrao.lancamentos,
-            despesas: Array.isArray(raw && raw.despesas) ? raw.despesas : [],
-            fechamentos: Array.isArray(raw && raw.fechamentos) ? raw.fechamentos : []
-          };
-        } catch {
-          return { ...padrao };
-        }
-      }
-
-      function salvar() {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-      }
-
-      function moeda(v) {
-        return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-      }
-
-      function mostrarToast(msg) {
-        const el = document.getElementById("toast-mt");
-        el.textContent = msg;
-        el.classList.add("visivel");
-        clearTimeout(mostrarToast._t);
-        mostrarToast._t = setTimeout(() => el.classList.remove("visivel"), 2600);
-      }
-
-      function gerarSigla(nome) {
-        const partes = String(nome || "MultiTech")
-          .trim()
-          .split(/\s+/)
-          .filter((p) => p.length > 1);
-        if (partes.length >= 2) return (partes[0][0] + partes[1][0]).toUpperCase();
-        return String(nome || "MT").slice(0, 2).toUpperCase();
-      }
-
-      function renderTopo() {
-        const nomeExibido = db.nomeEmpresa && db.nomeEmpresa.trim() ? db.nomeEmpresa.trim() : "MultiTech";
-        document.getElementById("titulo-mt").textContent = nomeExibido;
-        document.getElementById("subtitulo-mt").textContent = db.subtitulo || padrao.subtitulo;
-        document.getElementById("logo-mt").textContent = gerarSigla(nomeExibido);
-        document.title = `${nomeExibido} — Gestão e Balanço`;
-        document.getElementById("input-nome-empresa-mt").value = nomeExibido === "MultiTech" ? "" : nomeExibido;
-        document.getElementById("input-subtitulo-empresa-mt").value = db.subtitulo || padrao.subtitulo;
-      }
-
-      function calcularBalancoCategorias() {
-        const mapa = new Map();
-        let totalGeral = 0;
-
-        (db.lancamentos || []).forEach((item) => {
-          if (!item || item.cancelado) return;
-          const val = Number(item.valor || 0);
-          if (!(val > 0)) return;
-          const cat = (item.categoria || "Outros").trim();
-          mapa.set(cat, (mapa.get(cat) || 0) + val);
-          totalGeral += val;
-        });
-
-        const base = Array.from(mapa.entries())
-          .map(([categoria, valor]) => ({ categoria, valor }))
-          .sort((a, b) => b.valor - a.valor);
-
-        if (!base.length || !(totalGeral > 0)) {
-          return { totalGeral: 0, fatias: [] };
-        }
-
-        const fatias = base.map((item, idx) => {
-          const exato = (item.valor / totalGeral) * 100;
-          const piso = Math.floor(exato);
-          return {
-            ...item,
-            cor: CORES[idx % CORES.length],
-            percentual: piso,
-            resto: exato - piso
-          };
-        });
-
-        const soma = fatias.reduce((acc, f) => acc + f.percentual, 0);
-        const faltam = 100 - soma;
-        const porResto = fatias.slice().sort((a, b) => b.resto - a.resto);
-        for (let i = 0; i < faltam && i < porResto.length; i++) {
-          porResto[i].percentual += 1;
-        }
-
-        return { totalGeral, fatias };
-      }
-
-      function pontoPolar(cx, cy, raio, anguloGraus) {
-        const rad = ((anguloGraus - 90) * Math.PI) / 180;
-        return {
-          x: cx + raio * Math.cos(rad),
-          y: cy + raio * Math.sin(rad)
-        };
-      }
-
-      function caminhoFatia(cx, cy, rExt, rInt, aIni, aFim) {
-        if (aFim - aIni >= 359.99) {
-          return [
-            `M ${cx} ${cy - rExt}`,
-            `A ${rExt} ${rExt} 0 1 1 ${cx} ${cy + rExt}`,
-            `A ${rExt} ${rExt} 0 1 1 ${cx} ${cy - rExt}`,
-            `M ${cx} ${cy - rInt}`,
-            `A ${rInt} ${rInt} 0 1 0 ${cx} ${cy + rInt}`,
-            `A ${rInt} ${rInt} 0 1 0 ${cx} ${cy - rInt}`,
-            "Z"
-          ].join(" ");
-        }
-        const p1 = pontoPolar(cx, cy, rExt, aIni);
-        const p2 = pontoPolar(cx, cy, rExt, aFim);
-        const p3 = pontoPolar(cx, cy, rInt, aFim);
-        const p4 = pontoPolar(cx, cy, rInt, aIni);
-        const grande = aFim - aIni > 180 ? 1 : 0;
-        return [
-          `M ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`,
-          `A ${rExt} ${rExt} 0 ${grande} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`,
-          `L ${p3.x.toFixed(2)} ${p3.y.toFixed(2)}`,
-          `A ${rInt} ${rInt} 0 ${grande} 0 ${p4.x.toFixed(2)} ${p4.y.toFixed(2)}`,
-          "Z"
-        ].join(" ");
-      }
-
-      function renderGraficoBalanco() {
-        const btn = document.getElementById("btn-alternar-grafico-mt");
-        const corpo = document.getElementById("conteudo-grafico-mt");
-        const svg = document.getElementById("svg-rosca-mt");
-        const legenda = document.getElementById("legenda-rosca-mt");
-        const centro = document.getElementById("rosca-mt-centro-valor");
-
-        const visivel = Boolean(db.graficoVisivel);
-        btn.textContent = visivel ? "Ocultar Gráfico" : "Ver Gráfico";
-        corpo.classList.toggle("painel-oculto", !visivel);
-        if (!visivel) return;
-
-        const { totalGeral, fatias } = calcularBalancoCategorias();
-        centro.textContent = moeda(totalGeral);
-
-        if (!fatias.length || !(totalGeral > 0)) {
-          svg.innerHTML = `<circle cx="110" cy="110" r="76" fill="none" stroke="rgba(15, 92, 120, 0.2)" stroke-width="36" />`;
-          legenda.innerHTML = `
-            <div class="legenda-mt-item">
-              <span class="cor-mt" style="background: rgba(15, 92, 120, 0.35);"></span>
-              <span>Sem entradas ativas hoje — 0% (${moeda(0)})</span>
-            </div>
-          `;
-          return;
-        }
-
-        let angulo = 0;
-        svg.innerHTML = fatias
-          .map((f) => {
-            const prox = angulo + (f.valor / totalGeral) * 360;
-            const d = caminhoFatia(110, 110, 94, 58, angulo, prox);
-            angulo = prox;
-            return `<path d="${d}" fill="${f.cor}" stroke="#ffffff" stroke-width="1.5" fill-rule="evenodd" />`;
-          })
-          .join("");
-
-        legenda.innerHTML = fatias
-          .map(
-            (f) => `
-              <div class="legenda-mt-item">
-                <span class="cor-mt" style="background: ${f.cor};"></span>
-                <span>${f.categoria} — ${f.percentual}% (${moeda(f.valor)})</span>
-              </div>
-            `
-          )
-          .join("");
-      }
-
-      function renderLancamentos() {
-        const lista = document.getElementById("lista-lancamentos-mt");
-        if (!db.lancamentos.length) {
-          lista.innerHTML = `<div class="item-lista"><span>Nenhum lançamento registrado hoje.</span></div>`;
-          return;
-        }
-        lista.innerHTML = "";
-        db.lancamentos.forEach((item, idx) => {
-          const row = document.createElement("div");
-          row.className = `item-lista ${item.cancelado ? "item-cancelado" : ""}`;
-          row.innerHTML = `
-            <span class="${item.cancelado ? "texto-cancelado" : ""}">
-              <strong>${item.descricao}</strong> • ${item.categoria}${item.responsavel ? ` (${item.responsavel})` : ""}
-              ${item.cancelado ? `<span class="selo-cancelado">Cancelado</span>` : ""}
-            </span>
-            <div class="linha-mt">
-              <strong class="${item.cancelado ? "texto-cancelado" : ""}">${moeda(item.valor)}</strong>
-              ${
-                item.cancelado
-                  ? ""
-                  : `<button type="button" class="btn btn-perigo btn-sm">Cancelar</button>`
-              }
-            </div>
-          `;
-          const btnCancel = row.querySelector("button");
-          if (btnCancel) {
-            btnCancel.addEventListener("click", () => {
-              db.lancamentos[idx].cancelado = true;
-              salvar();
-              renderLancamentos();
-              renderBalanco();
-              mostrarToast("Lançamento cancelado.");
-            });
-          }
-          lista.appendChild(row);
-        });
-      }
-
-      function renderBalanco() {
-        const entradas = (db.lancamentos || []).reduce((acc, item) => {
-          if (item && !item.cancelado) return acc + Number(item.valor || 0);
-          return acc;
-        }, 0);
-        const despesas = (db.despesas || []).reduce((acc, d) => acc + Number(d.valor || 0), 0);
-        const saldo = entradas - despesas;
-
-        document.getElementById("kpi-entradas-mt").textContent = moeda(entradas);
-        document.getElementById("kpi-despesas-mt").textContent = moeda(despesas);
-        document.getElementById("kpi-saldo-mt").textContent = moeda(saldo);
-
-        renderGraficoBalanco();
-
-        const listaDesp = document.getElementById("lista-despesas-mt");
-        if (!db.despesas.length) {
-          listaDesp.innerHTML = `<div class="item-lista"><span>Nenhuma despesa lançada hoje.</span></div>`;
-        } else {
-          listaDesp.innerHTML = "";
-          db.despesas.forEach((d, idx) => {
-            const row = document.createElement("div");
-            row.className = "item-lista";
-            row.innerHTML = `
-              <span><strong>${d.descricao}</strong> <small>(${d.hora || ""})</small></span>
-              <div class="linha-mt">
-                <strong style="color: var(--vermelho-mt);">${moeda(d.valor)}</strong>
-                <button type="button" class="btn btn-perigo btn-sm">Excluir</button>
-              </div>
-            `;
-            row.querySelector("button").addEventListener("click", () => {
-              db.despesas.splice(idx, 1);
-              salvar();
-              renderBalanco();
-            });
-            listaDesp.appendChild(row);
-          });
-        }
-
-        const listaFech = document.getElementById("lista-fechamentos-mt");
-        if (!db.fechamentos.length) {
-          listaFech.innerHTML = `<div class="item-lista"><span>Nenhum balanço encerrado ainda.</span></div>`;
-        } else {
-          listaFech.innerHTML = db.fechamentos
-            .slice()
-            .reverse()
-            .map(
-              (f) => `
-                <div class="item-lista">
-                  <span><strong>${f.dataHora}</strong> • Entradas: ${moeda(f.entradas)} • Despesas: ${moeda(f.despesas)}</span>
-                  <strong style="color: var(--verde-mt);">Saldo: ${moeda(f.saldo)}</strong>
-                </div>
-              `
-            )
-            .join("");
-        }
-      }
-
-      function abrirSecao(idSecao) {
-        ["secao-atendimentos", "secao-balanco", "secao-empresa"].forEach((id) => {
-          document.getElementById(id).classList.toggle("painel-oculto", id !== idSecao);
-        });
-      }
-
-      document.getElementById("btn-aba-atendimentos").addEventListener("click", () => abrirSecao("secao-atendimentos"));
-      document.getElementById("btn-aba-balanco").addEventListener("click", () => {
-        abrirSecao("secao-balanco");
-        renderBalanco();
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
       });
-      document.getElementById("btn-aba-empresa").addEventListener("click", () => abrirSecao("secao-empresa"));
-
-      document.getElementById("btn-alternar-grafico-mt").addEventListener("click", () => {
-        db.graficoVisivel = !db.graficoVisivel;
-        salvar();
-        renderGraficoBalanco();
-      });
-
-      document.getElementById("form-lancamento-mt").addEventListener("submit", (e) => {
-        e.preventDefault();
-        const descricao = document.getElementById("input-descricao-mt").value.trim();
-        const categoria = document.getElementById("select-categoria-mt").value;
-        const responsavel = document.getElementById("input-responsavel-mt").value.trim();
-        const valor = Number(document.getElementById("input-valor-mt").value);
-        if (!descricao || !(valor > 0)) return;
-        db.lancamentos.push({
-          id: Date.now(),
-          descricao,
-          categoria,
-          responsavel: responsavel || "Atendimento",
-          valor,
-          cancelado: false
-        });
-        salvar();
-        e.target.reset();
-        renderLancamentos();
-        renderBalanco();
-        mostrarToast("Lançamento adicionado.");
-      });
-
-      document.getElementById("form-despesa-mt").addEventListener("submit", (e) => {
-        e.preventDefault();
-        const descricao = document.getElementById("input-despesa-desc-mt").value.trim();
-        const valor = Number(document.getElementById("input-despesa-valor-mt").value);
-        if (!descricao || !(valor > 0)) return;
-        const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-        db.despesas.push({ descricao, valor, hora });
-        salvar();
-        e.target.reset();
-        renderBalanco();
-        mostrarToast("Despesa registrada.");
-      });
-
-      document.getElementById("btn-fechar-dia-mt").addEventListener("click", () => {
-        const entradas = (db.lancamentos || []).reduce((acc, i) => (!i.cancelado ? acc + Number(i.valor || 0) : acc), 0);
-        const despesas = (db.despesas || []).reduce((acc, d) => acc + Number(d.valor || 0), 0);
-        const saldo = entradas - despesas;
-        const dataHora = new Date().toLocaleString("pt-BR");
-        db.fechamentos.push({ dataHora, entradas, despesas, saldo });
-        db.lancamentos = [];
-        db.despesas = [];
-        salvar();
-        renderLancamentos();
-        renderBalanco();
-        mostrarToast("Balanço do dia encerrado e salvo.");
-      });
-
-      document.getElementById("form-empresa-mt").addEventListener("submit", (e) => {
-        e.preventDefault();
-        const nomeDigitado = document.getElementById("input-nome-empresa-mt").value.trim();
-        const subDigitado = document.getElementById("input-subtitulo-empresa-mt").value.trim();
-        db.nomeEmpresa = nomeDigitado || "MultiTech";
-        db.subtitulo = subDigitado || padrao.subtitulo;
-        salvar();
-        renderTopo();
-        mostrarToast("Identidade salva.");
-      });
-
-      document.getElementById("btn-resetar-multitech").addEventListener("click", () => {
-        db.nomeEmpresa = "MultiTech";
-        db.subtitulo = padrao.subtitulo;
-        salvar();
-        renderTopo();
-        mostrarToast("Nome padrão MultiTech restaurado.");
-      });
-
-      salvar();
-      renderTopo();
-      renderLancamentos();
-      renderBalanco();
-    })();
+    }
   </script>
+  <script type="module" src="./js/app.js"></script>
 </body>
 </html>
